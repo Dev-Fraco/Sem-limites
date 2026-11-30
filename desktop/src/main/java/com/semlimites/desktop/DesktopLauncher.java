@@ -254,6 +254,18 @@ public final class DesktopLauncher {
                 act(0.3f, () -> { tr.smokeJoystick(0f, -1f); hudLog("C22 analogico para tras (gira e anda para frente)"); });
                 act(1.2f, () -> hudLog("C23 virado para tras, andando para frente"));
                 act(0.3f, () -> { tr.smokeJoystick(0f, 0f); tr.smokeAimAtBot(); hudLog("C24 de volta a mira"); });
+                // assistência: erro de 2° à direita; PADRÃO corrige para o torso, CONTROLE TOTAL não
+                act(0.4f, () -> { tr.smokeAimMode(com.semlimites.mira.AimCoordinator.Mode.PADRAO); tr.smokeAimAtBot(); tr.smokeOffsetAim(4f, 0f); hudLog("C26 erro de 4 graus, modo PADRAO (acertos antes)"); });
+                act(0.1f, () -> { tr.smokeHold(com.semlimites.hud.ButtonId.FIRE, true); });
+                act(0.25f, () -> { tr.smokeHold(com.semlimites.hud.ButtonId.FIRE, false); hudLog("C27 PADRAO: tiros com assistencia"); });
+                act(0.4f, () -> { tr.smokeAimMode(com.semlimites.mira.AimCoordinator.Mode.CONTROLE_TOTAL); tr.smokeAimAtBot(); tr.smokeOffsetAim(4f, 0f); hudLog("C28 erro de 4 graus, CONTROLE TOTAL (sem assistencia)"); });
+                act(0.1f, () -> { tr.smokeHold(com.semlimites.hud.ButtonId.FIRE, true); });
+                act(0.25f, () -> { tr.smokeHold(com.semlimites.hud.ButtonId.FIRE, false); hudLog("C29 CONTROLE TOTAL: tiros sem assistencia"); });
+                // retículas e campo de visão por tipo de mira (PADRÃO, mirando, alvo no centro)
+                act(0.4f, () -> { tr.smokeAimMode(com.semlimites.mira.AimCoordinator.Mode.PADRAO); tr.smokeAimAtBot(); tr.smokeSight(com.semlimites.weapons.Sight.X2); tr.smokeHold(com.semlimites.hud.ButtonId.AIM, true); hudLog("C30 MIRAR com mira 2x"); });
+                act(1.0f, () -> { tr.capture(d + "/combate-06-mira-2x.png"); hudLog("C31 2x: fov fechado e retícula 2x"); tr.smokeSight(com.semlimites.weapons.Sight.RED_DOT); });
+                act(0.6f, () -> { tr.capture(d + "/combate-07-ponto-vermelho.png"); hudLog("C32 ponto vermelho"); tr.smokeSight(com.semlimites.weapons.Sight.SNIPER); });
+                act(0.6f, () -> { tr.capture(d + "/combate-08-sniper.png"); hudLog("C33 sniper: visao de luneta"); tr.smokeSight(com.semlimites.weapons.Sight.NONE); tr.smokeHold(com.semlimites.hud.ButtonId.AIM, false); });
                 act(0.5f, () -> { hudLog("C25 fim"); hudDone = true; });
             }
 

@@ -35,10 +35,16 @@ import com.semlimites.character.CharacterAssets;
 import com.semlimites.character.CharacterRig;
 import com.semlimites.combat.BodyRegion;
 import com.semlimites.combat.Capsule;
+import com.semlimites.combat.ActionRules;
 import com.semlimites.combat.Grenade;
 import com.semlimites.combat.ShotResolver;
 import com.semlimites.combat.SkeletonLayout;
 import com.semlimites.fx.ShotEffects;
+import com.semlimites.hud.Reticles;
+import com.semlimites.input.Sensitivity;
+import com.semlimites.mira.AimCoordinator;
+import com.semlimites.weapons.Sight;
+import com.semlimites.camera.AimZoom;
 import com.semlimites.weapons.RecoilState;
 import com.badlogic.gdx.math.collision.Ray;
 import com.semlimites.hud.ButtonId;
@@ -160,6 +166,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private boolean grenadeWasHeld;
     private LootBox nearLoot;
     private final RecoilState recoil = new RecoilState();
+    private final Vector3 botTorsoFallback = new Vector3(0f, 1.2f, BOT_Z_M);
+    private final AimCoordinator coordinator = new AimCoordinator();
+    private final Sensitivity sensitivity = new Sensitivity();
+    private Sight sight = Sight.NONE;
+    private AimCoordinator.Mode aimMode = AimCoordinator.Mode.PADRAO;
+    private boolean firedLastFrame;
     private final Vector3 muzzleTmp = new Vector3();
     private ShotEffects fx;
     /** Blend da postura de combate (0 = pega baixa, 1 = coronha no ombro). */
@@ -351,8 +363,20 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             return;
         }
         // arrasto da câmera deste quadro (acumulado pelos toques desde o quadro anterior)
-        float[] look = input.takeLookDelta();
-        rig.rotate(look[0], look[1]);
+        // mira: sensibilidade pela categoria em uso; a assistência (AimAssist, sem alterações) corrige a orientação
+        boolean aimingNow = held(ButtonId.AIM) && !input.isModal();
+        boolean firingNow = held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing();
+        boolean pressedNow = firingNow && !firedLastFrame;
+        firedLastFrame = firingNow;
+        Sensitivity.Category cat = aimingNow ? sight.sensitivity
+                : (firingNow ? Sensitivity.Category.CAMERA_LIVRE : Sensitivity.Category.GERAL);
+        float yaw0 = rig.yawDeg(), pitch0 = rig.pitchDeg();
+        float[] look = input.takeLookDelta(sensitivity.degPerPx(cat));
+        Vector3 torso = bones.get("Spine1");
+        if (torso == null) torso = botTorsoFallback;
+        AimCoordinator.Result ar = coordinator.update(dt, aimMode, aimingNow && sight.optic, yaw0, pitch0,
+                look[0], look[1], firingNow, pressedNow, torso, true, colliders, shoulderOrigin, RANGE_M, sight.magnification);
+        rig.setOrientation(ar.yawDeg, ar.pitchDeg);
         nearLoot = LootBox.nearest(loot, playerPos.x, playerPos.z);
         rig.forwardFlat(camFwd);
         rig.rightFlat(camRight);
@@ -361,7 +385,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         // prioridade entre estados: MIRAR e ATIRAR cancelam CORRER. Mirar anda mais devagar; atirar não corre.
         boolean aiming = held(ButtonId.AIM) && !input.isModal();
         boolean firing = held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing();
-        boolean canRun = posture.canRun() && !aiming && !firing && !vitals.isHealing() && !input.isModal();
+        boolean canRun = ActionRules.canRun(true, posture.canRun(), aiming, firing, vitals.isHealing(), input.isModal());
         // postura de combate: sobe com MIRAR ou ATIRAR e desce suavemente ao soltar (sem corte)
         aimBlendS += ((aiming || firing ? 1f : 0f) - aimBlendS) * (1f - (float) Math.exp(-AIM_POSE_RATE * dt));
         if (firing && weapon.tryFire()) {
@@ -369,7 +393,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         }
         updateGrenadeHold(dt);
         moveAndAnimate(dt, held(ButtonId.RUN), canRun, aiming);
-        aimZoom.update(dt, aiming);
+        aimZoom.updateTo(dt, aiming ? sight.fovAimDeg : AimZoom.FOV_NORMAL_DEG);
         updateGrenades(dt);
         recoil.update(dt, weapon.spec().recoil);
         rig.setKick(recoil.pitchDeg(), recoil.yawDeg());
@@ -681,6 +705,21 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         smokeY = y;
     }
 
+    /** Teste de fumaça: tipo de mira em uso (retícula, campo de visão e sensibilidade). */
+    public void smokeSight(Sight s) {
+        sight = s;
+    }
+
+    /** Teste de fumaça: comportamento de assistência (PADRÃO, PRECISO AO MIRAR ou CONTROLE TOTAL). */
+    public void smokeAimMode(AimCoordinator.Mode m) {
+        aimMode = m;
+    }
+
+    /** Teste de fumaça: desloca a mira por um erro (graus) para verificar a assistência. */
+    public void smokeOffsetAim(float yawDeg, float pitchDeg) {
+        rig.rotate(yawDeg, pitchDeg);
+    }
+
     /** Teste de fumaça: volta a usar o analógico e os botões reais (desliga a entrada simulada). */
     public void smokeRealInput() {
         smokeActive = false;
@@ -746,7 +785,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         float cx = 800f, cy = 300f;      // metade direita, fora dos controles, em 1280x720
         input.down(SMOKE_POINTER, cx, cy);
         input.dragged(SMOKE_POINTER, cx + dxPx, cy + dyPx);
-        float[] d = input.takeLookDelta();
+        float[] d = input.takeLookDelta(Sensitivity.BASE_DEG_PER_PX);
         rig.rotate(d[0], d[1]);
         input.up(SMOKE_POINTER);
     }
@@ -933,6 +972,11 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             font.draw(batch, p.text, projected.x, h - projected.y);
         }
         batch.end();
+        // retícula da mira em uso, no centro da tela (a câmera aponta para o centro)
+        if (aimBlendS > 0.02f || sight != Sight.NONE) {
+            float alpha = sight == Sight.NONE ? 0.9f : aimBlendS;
+            if (alpha > 0.01f) Reticles.draw(shapes, sight, w / 2f, h / 2f, layout.unit, alpha, w, h);
+        }
         if (input.isModal()) drawBackpack(w, h);
     }
 
