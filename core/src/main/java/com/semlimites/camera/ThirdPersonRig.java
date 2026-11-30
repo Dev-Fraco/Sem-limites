@@ -52,8 +52,13 @@ public final class ThirdPersonRig {
 
     /** Posição da câmera: atrás do pivô, na direção oposta à mira, a {@link #distanceM()}. */
     public Vector3 cameraPosition(Vector3 pivot, Vector3 out) {
+        return cameraPosition(pivot, distanceM, out);
+    }
+
+    /** Posição da câmera a uma distância dada (já resolvida contra paredes, ver {@link CameraCollision}). */
+    public Vector3 cameraPosition(Vector3 pivot, float distance, Vector3 out) {
         forward(out);
-        return out.scl(-distanceM).add(pivot);
+        return out.scl(-distance).add(pivot);
     }
 
     private static float wrap(float deg) {

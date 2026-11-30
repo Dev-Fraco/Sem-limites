@@ -4,24 +4,24 @@ Jogo Android em libGDX (Java). Este diretório é o projeto inteiro e foi pensad
 
 ## Estado atual (honesto)
 
-Jogável no computador (desktop/Xvfb) com: lobby (botão TREINAMENTO funciona), sala de treinamento 3D com
-analógico, câmera em terceira pessoa, botão FOGO, recarga, bot que nunca morre e contagem de acertos.
-**Ainda não há personagem humanoide, animações, sistema de mira integrado nem APK verificado.**
+Jogável no computador (desktop/Xvfb): lobby (TREINAMENTO funciona), sala de treinamento com colisão de
+paredes, câmera que não atravessa paredes, hitboxes por região, bot que nunca morre e placar de acertos.
+**O personagem definitivo ainda NÃO foi aprovado.** O bot e os obstáculos são geometria temporária.
 
 | Área | Situação |
 |---|---|
-| Projeto Gradle (core, desktop, android) | Pronto. Core e desktop compilam e rodam. Android configurado, **não compilado** (ver abaixo). |
-| Personagem 3D (decisão 1) | **Bloqueado.** Os três recursos do itch.io (akuyzer, theunseenvulga x2) não são acessíveis: `ENOTFOUND` no ambiente. Nenhum modelo foi baixado, avaliado ou usado. Precisa liberar esses domínios ou enviar os arquivos/licenças. |
-| Blender (decisão 2) | Não instalado. Não é necessário no momento: nenhum modelo foi preparado. |
-| Android e APK (decisão 3) | Módulo `android` criado (AndroidLauncher, manifesto, ícone, natives). Workflow em `.github/workflows/android-apk.yml` instala o SDK e gera o APK como artefato. **Não executado**: o workflow só roda quando o projeto estiver num repositório com a pasta na raiz. Sem SDK local e sem acesso a `dl.google.com`, o APK não pode ser gerado aqui. |
-| Sistema de mira (decisão 4) | `AimAssist` e `AimTuning` integrados sem alteração de lógica. **Não ligado** ao jogo: aguarda a ligação com câmera/alvos. Nenhuma outra mira foi criada. |
-| Lobby 3D (decisão 5) | Tela 2D com botões; sem personagem no pedestal. Só TREINAMENTO funciona; os demais aparecem como "em breve". Nome/nível/moedas não existem ainda. |
-| Sala de treinamento | Cenário temporário (piso, paredes, coberturas, marcadores). Bot é uma cápsula **temporária**. Tiro por raio do centro da câmera. |
-| Bot invencível | Implementado e testado: nunca morre, sem animação de morte, acertos e dano registrados. |
-| Câmera | Órbita em terceira pessoa com limites de pitch/distância. **Sem prevenção de clipping em paredes** ainda. |
-| Entrada mobile | Analógico virtual (com zona morta), arrasto na metade direita para girar, botões FOGO e RECARREGAR. Testado com mouse no desktop; toque no Android não testado. |
-| Armas | Estrutura (`WeaponSpec`, `WeaponState`) com pente, reserva, cadência e recarga. Só uma arma de teste; sem modelo 3D. |
-| Máquina de estados de animação | Lógica de decisão testada. **Não conectada a clipes**, porque não há personagem. |
+| Personagem (decisão 1) | **Pendente.** Vinish.dev bloqueado pelo proxy (403). Mannequin CC0 do Quaternius analisado visualmente e **reprovado** (sem rosto, cabelo, roupa e textura). Detalhes em `docs/personagem.md`. |
+| Importação | Pronta: `tools/character/glb_inspect.py` (estrutura) e `tools/character/preview/` (análise visual, com Chromium). Testada com GLB sintético e com os GLB do Khronos. |
+| Animações (decisão 3) | Fonte CC0 encontrada e verificada: Quaternius Universal Animation Library (46 clipes, walk/run/jump/crouch/pistola/hit). **Faltam**: deitar, queda própria, fuzil e troca de arma. Ver `docs/animacoes.md`. |
+| Retargeting | Mapa `DEF-*` → Mixamo para os 53 ossos da fonte (`tools/character/retarget/bone_map.py`), testado. Falta o personagem de destino. |
+| Hitboxes | Regiões por volume (cabeça, tronco, braços, pernas), decididas pelo raio. Layout ainda temporário; a cabeça começa em 1,52 m. Ver `core/.../combat/HitboxSet.java`. |
+| Câmera | Prevenção de clipping: raio do pivô até a câmera, folga de 0,25 m, aproximação imediata e retorno suave. Testada com paredes em várias distâncias. |
+| Movimento | Círculo contra caixas (desliza na parede, sem atravessar em passos grandes). Testado. |
+| Tiros | Parede antes do alvo impede o acerto. Testado. |
+| Mira (decisão 4) | `AimAssist` e `AimTuning` idênticos ao arquivo autorizado (só a linha `package`). **Não ligados** ao jogo. Nenhuma segunda mira. |
+| Android e APK (decisão 3/7) | Workflow na raiz (`.github/workflows/android-apk.yml`) usa o SDK do runner. Ver seção "APK" abaixo. |
+| Lobby | Só TREINAMENTO funciona; demais botões aparecem como "em breve". |
+| Entrada mobile | Joystick e botões FOGO/RECARREGAR funcionam com mouse no desktop. **Toque no Android não testado.** |
 
 ## Como rodar
 
@@ -40,11 +40,18 @@ JAVA_OPTS="-Dsmoke.seconds=5 -Dsmoke.screen=training" desktop/build/install/desk
 
 No modo `training`, o jogo dá 4 tiros automáticos e imprime o placar (`SMOKE tiro N: acertos=...`).
 
+## APK
+
+O APK sai do GitHub Actions (`.github/workflows/android-apk.yml`), no artefato `sem-limites-debug-apk`.
+O primeiro run falhou ao instalar o SDK (a action `setup-android` tentava `sdkmanager tools`); a correção
+usa o SDK do runner. O módulo Android ainda não foi compilado com sucesso.
+
 ## Verificações feitas
 
-- `:core:test`: 22 testes unitários novos + suíte de 38 checagens da mira. Todos passam.
+- `:core:test`: 42 testes JUnit (incluindo a suíte de 38 checagens da mira). Todos passam.
+- `python3 -m unittest discover -s tools/character/tests`: inspetor, mapa de ossos e fixture. Todos passam.
 - Desktop sob Xvfb: lobby e sala de treinamento abrem, desenham e fecham com código 0.
-- Tiro automático na sala: 4 de 4 acertos registrados, bot continua vivo.
+- Tiro automático na sala: 4 de 4 acertos registrados como TORSO (ponto de mira a 1,5 m, sem cabeça por engano); bot continua vivo.
 - Clique real (AWT Robot no Xvfb): lobby → TREINAMENTO → sala → VOLTAR → lobby; as capturas bateram byte a byte com as do lobby e da sala.
 
 Achado: o ponto de mira central cai a 1,5 m de altura, e a cápsula temporária conta isso como **cabeça** (×2).
@@ -54,6 +61,7 @@ Com o personagem real, as regiões de dano serão recalculadas pelo esqueleto.
 
 - O código do jogo antigo não foi usado. Exceção: `AimAssist.java` e `AimTuning.java`, idênticos aos enviados, exceto pela linha `package`.
 - `AimAssistTests.java` foi adaptado: o Grupo 10 (que dependia de `AimController`, do jogo antigo) foi removido, e `main` virou `runAll()` para o JUnit.
+- Acesso: o proxy bloqueia sites de assets (vinish.dev, itch.io, sketchfab, mixamo). O GitHub e o npm funcionam.
 - Fonte padrão do libGDX: só ASCII. Por isso os rótulos estão sem acentos (ex.: INVENTARIO, CONFIGURACOES). Trocar por FreeType quando houver fonte aprovada.
 
 ## Dependências
@@ -66,7 +74,9 @@ Com o personagem real, as regiões de dano serão recalculadas pelo esqueleto.
 
 ## O que falta (ordem sugerida)
 
-1. Liberar `*.itch.io` no ambiente, ou me enviar os arquivos e a página de licença. Eu avalio os três candidatos e registro procedência e licença em `docs/licencas.md`.
-2. Ligar o personagem: esqueleto, clipes e máquina de estados, com hitboxes por osso.
-3. Ligar a mira fornecida (`AimAssist`) à câmera e aos alvos.
-4. Rodar o workflow de APK no GitHub e instalar o APK num aparelho ou emulador.
+1. **Personagem:** enviar os arquivos do pacote Vinish (ou liberar `vinish.dev`), ou indicar outro personagem com rosto, cabelo, roupa e textura. A análise visual decide.
+2. Retargeting das animações para o personagem aprovado e ligação da máquina de estados aos clipes.
+3. Animações que faltam: deitar, queda, fuzil (mira, tiro, recarga, troca).
+4. Hitboxes por osso, no personagem real.
+5. Ligar a mira fornecida (`AimAssist`) à câmera e aos alvos.
+6. Verificar o APK no GitHub Actions e instalar num aparelho ou emulador (toque Android).

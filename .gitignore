@@ -5,3 +5,5 @@ build/
 local.properties
 .kotlin/
 android/libs/
+tools/character/preview/vendor/
+tools/character/preview/.staging/

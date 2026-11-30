@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pré-visualização do personagem</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1d21; color: #ddd; font: 14px sans-serif; overflow: hidden; }
+  #info { position: absolute; left: 12px; top: 10px; white-space: pre; line-height: 1.4; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/build/three.module.js",
+               "three/addons/": "./vendor/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="info">carregando…</div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const params = new URLSearchParams(location.search);
+const modelUrl = params.get('m');
+const pose = params.get('pose') || 'front';     // front | side | back | close-head
+const animName = params.get('anim');            // nome do clipe (opcional)
+const animTime = parseFloat(params.get('t') || '0');
+const info = document.getElementById('info');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1b1d21);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.6));
+const key = new THREE.DirectionalLight(0xffffff, 2.0);
+key.position.set(2, 3, 3);
+scene.add(key);
+
+const grid = new THREE.GridHelper(4, 16, 0x555555, 0x333333);
+scene.add(grid);
+
+const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.01, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = false;
+
+function frame(obj) {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj, true);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const h = size.y;
+  controls.target.set(center.x, box.min.y + h * 0.5, center.z);
+  const dist = h * 2.6;
+  const views = {
+    front: [0, 0, dist],
+    back: [0, 0, -dist],
+    side: [dist, 0, 0],
+    'close-head': [0, h * 0.85, h * 0.45],
+  };
+  const v = views[pose] || views.front;
+  camera.position.set(center.x + v[0], box.min.y + h * 0.5 + v[1] * 0.2, center.z + v[2]);
+  controls.target.set(center.x, box.min.y + (pose === "close-head" ? h * 0.85 : h * 0.5), center.z);
+  camera.lookAt(controls.target);
+  controls.update();
+  return { h, size };
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+if (!modelUrl) {
+  info.textContent = 'use ?m=<caminho do .glb>';
+} else {
+  new GLTFLoader().load(modelUrl, (gltf) => {
+    const root = gltf.scene;
+    scene.add(root);
+    let meshes = 0, tris = 0, bones = 0, skinned = 0;
+    root.traverse((o) => {
+      if (o.isMesh) {
+        meshes++;
+        if (o.isSkinnedMesh) skinned++;
+        const g = o.geometry;
+        tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+      }
+      if (o.isBone) bones++;
+    });
+    if (animName) {
+      const clip0 = gltf.animations.find((a) => a.name === animName);
+      if (clip0) {
+        const m0 = new THREE.AnimationMixer(root);
+        m0.clipAction(clip0).play();
+        m0.setTime(animTime);
+        root.updateMatrixWorld(true);
+      }
+    }
+    const { h, size } = frame(root);
+    const anims = gltf.animations.map((a) => `${a.name || '(sem nome)'} ${a.duration.toFixed(2)}s`);
+    if (animName) {
+      const clip = gltf.animations.find((a) => a.name === animName);
+      if (!clip) { info.textContent = 'clipe não encontrado: ' + animName; window.__previewError = 'no-clip'; return; }
+      const mixer = new THREE.AnimationMixer(root);
+      mixer.clipAction(clip).play();
+      mixer.setTime(animTime);
+      window.__mixer = mixer;
+    }
+    info.textContent =
+      `${modelUrl}\n` +
+      `altura ${h.toFixed(3)} m  (largura ${size.x.toFixed(2)}, profundidade ${size.z.toFixed(2)})\n` +
+      `malhas ${meshes} (skinned ${skinned}), triângulos ~${Math.round(tris)}, ossos ${bones}\n` +
+      `animações: ${anims.length ? anims.join(', ') : 'nenhuma'}\n` +
+      `pose: ${pose}${animName ? '  anim: ' + animName + ' @ ' + animTime + 's' : ''}`;
+    window.__previewReady = true;
+  }, undefined, (err) => {
+    info.textContent = 'erro ao carregar: ' + err;
+    window.__previewError = String(err);
+  });
+}
+animate();
+</script>
+</body>
+</html>

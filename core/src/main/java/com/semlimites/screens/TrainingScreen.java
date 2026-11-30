@@ -20,18 +20,22 @@ import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
 import com.badlogic.gdx.graphics.g3d.Material;
 import com.badlogic.gdx.graphics.VertexAttributes;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
-import com.badlogic.gdx.math.Intersector;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.collision.Ray;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Vector3;
-import com.badlogic.gdx.math.collision.BoundingBox;
 import com.badlogic.gdx.utils.Array;
 import com.semlimites.SemLimitesGame;
+import com.semlimites.camera.CameraCollision;
 import com.semlimites.camera.ThirdPersonRig;
+import com.semlimites.combat.BodyRegion;
+import com.semlimites.combat.HitboxSet;
+import com.semlimites.combat.ShotResolver;
 import com.semlimites.input.VirtualJoystick;
 import com.semlimites.training.TrainingBot;
+import com.semlimites.world.CircleMover;
+import com.semlimites.world.Colliders;
 import com.semlimites.weapons.WeaponSpec;
 import com.semlimites.weapons.WeaponState;
 
@@ -77,8 +81,11 @@ public class TrainingScreen extends ScreenAdapter {
     private final Vector3 hitPoint = new Vector3();
     private final Vector3 projected = new Vector3();
     private final Ray ray = new Ray();
-    private final BoundingBox botBounds = new BoundingBox(
-            new Vector3(-0.4f, 0f, BOT_Z_M - 0.4f), new Vector3(0.4f, TrainingBot.HEIGHT_M, BOT_Z_M + 0.4f));
+    private final Colliders colliders = new Colliders();
+    private final HitboxSet hitboxes = HitboxSet.trainingProxy();
+    private final CircleMover mover = new CircleMover(0.35f);
+    private final CameraCollision cameraCollision = new CameraCollision();
+    private final Vector3 botAt = new Vector3(0f, 0f, BOT_Z_M);
 
     private final Rectangle backBtn = new Rectangle(20f, 0f, 170f, 52f);
     private final Rectangle fireBtn = new Rectangle();
@@ -190,6 +197,15 @@ public class TrainingScreen extends ScreenAdapter {
         scene.add(new ModelInstance(coverModel, 6f, 0.6f, 12f));
         scene.add(new ModelInstance(coverModel, -4f, 0.6f, 34f));
 
+        // Colisões espelham o cenário visível: paredes e coberturas
+        colliders.addBox(0f, 1.5f, -30f, 60f, 3f, 0.5f);
+        colliders.addBox(0f, 1.5f, 30f, 60f, 3f, 0.5f);
+        colliders.addBox(-30f, 1.5f, 0f, 0.5f, 3f, 60f);
+        colliders.addBox(30f, 1.5f, 0f, 0.5f, 3f, 60f);
+        colliders.addBox(-6f, 0.6f, 8f, 2.4f, 1.2f, 0.7f);
+        colliders.addBox(6f, 0.6f, 12f, 2.4f, 1.2f, 0.7f);
+        colliders.addBox(-4f, 0.6f, 34f, 2.4f, 1.2f, 0.7f);
+
         botInstance = new ModelInstance(botModel, 0f, 0.9f, BOT_Z_M);
         scene.add(botInstance);
 
@@ -225,9 +241,10 @@ public class TrainingScreen extends ScreenAdapter {
         Gdx.gl.glEnable(GL20.GL_DEPTH_TEST);
 
         pivot.set(player).add(0f, EYE_M, 0f);
-        rig.cameraPosition(pivot, camPos);
-        world.position.set(camPos);
         rig.forward(fwd);
+        float dist = cameraCollision.resolve(dt, pivot, fwd, rig.distanceM(), colliders);
+        rig.cameraPosition(pivot, dist, camPos);
+        world.position.set(camPos);
         world.direction.set(fwd);
         world.up.set(0f, 1f, 0f);
         world.update();
@@ -247,7 +264,7 @@ public class TrainingScreen extends ScreenAdapter {
             rig.rightFlat(right);
             tmp.set(right).scl(joystick.x()).mulAdd(flatFwd, joystick.y()).nor();
             float speed = MOVE_MS * Math.min(1f, (float) Math.sqrt(joystick.x() * joystick.x() + joystick.y() * joystick.y()));
-            player.mulAdd(tmp, speed * dt);
+            mover.move(player, tmp.x * speed * dt, tmp.z * speed * dt, colliders);
             player.x = MathUtils.clamp(player.x, -ARENA_HALF_M, ARENA_HALF_M);
             player.z = MathUtils.clamp(player.z, -ARENA_HALF_M, ARENA_HALF_M);
         }
@@ -266,13 +283,14 @@ public class TrainingScreen extends ScreenAdapter {
 
     /** Tiro do botão FOGO: raio do centro da câmera, contra o bot. */
     private void onShot() {
-        world.direction.set(fwd);
         ray.set(camPos, fwd);
-        if (Intersector.intersectRayBounds(ray, botBounds, hitPoint)) {
-            float damage = bot.hit(weapon.spec().damage, hitPoint.y);
-            TrainingBot.Region region = bot.lastRegion();
-            popups.add(new Popup(region.label + " -" + (int) damage, hitPoint));
-            lastInfo = "ULTIMO: " + region.label + " -" + (int) damage;
+        ShotResolver.Result r = ShotResolver.resolve(ray, 150f, colliders, hitboxes, botAt);
+        if (r.kind == ShotResolver.Kind.BODY) {
+            float damage = bot.hit(weapon.spec().damage, r.region);
+            popups.add(new Popup(r.region.label + " -" + (int) damage, r.point));
+            lastInfo = "ULTIMO: " + r.region.label + " -" + (int) damage;
+        } else if (r.kind == ShotResolver.Kind.WORLD) {
+            lastInfo = "PAREDE";
         } else {
             lastInfo = "ERROU";
         }
