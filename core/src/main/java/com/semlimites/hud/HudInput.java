@@ -32,7 +32,8 @@ public final class HudInput {
     private int backPointer = NONE;
     private boolean backPending;
 
-    private float yawAccum, pitchAccum;
+    /** Arrasto acumulado desde a última leitura, em pixels. A sensibilidade é aplicada na leitura. */
+    private float yawAccumPx, pitchAccumPx;
     private boolean modal;
     private final List<float[]> modalTaps = new ArrayList<>();
 
@@ -84,9 +85,9 @@ public final class HudInput {
         if (pointer == joyPointer) {
             setJoy(x, y);
         } else if (look.owns(pointer)) {
-            if (look.drag(pointer, x, y, 0.18f)) {
-                yawAccum += look.yawDeltaDeg();
-                pitchAccum += look.pitchDeltaDeg();
+            if (look.drag(pointer, x, y, 1f)) {          // deltas em pixels (escala 1); graus na leitura
+                yawAccumPx += look.yawDeltaDeg();
+                pitchAccumPx += look.pitchDeltaDeg();
                 look.consumeDeltas();
             }
         }
@@ -126,11 +127,15 @@ public final class HudInput {
         return v;
     }
 
-    /** Variação de yaw e pitch acumulada desde a última chamada (graus). */
-    public float[] takeLookDelta() {
-        float[] d = {yawAccum, pitchAccum};
-        yawAccum = 0f;
-        pitchAccum = 0f;
+    /**
+     * Variação de yaw e pitch acumulada desde a última chamada (graus), com a sensibilidade dada (graus por pixel). O
+     * arrasto é em pixels: a sensibilidade muda por categoria (geral, ponto vermelho, 2x, 4x, sniper, câmera livre).
+     */
+    public float[] takeLookDelta(float degPerPx) {
+        // LookDrag já dá o yaw com sinal (arrastar para a direita: yaw diminui); só converte pixels em graus
+        float[] d = {yawAccumPx * degPerPx, pitchAccumPx * degPerPx};
+        yawAccumPx = 0f;
+        pitchAccumPx = 0f;
         return d;
     }
 

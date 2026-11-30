@@ -76,7 +76,7 @@ class HudInputTest {
         assertTrue(in.joyX() > 0.2f, "analógico para a direita");
 
         in.dragged(5, 840f, 300f);
-        float[] d = in.takeLookDelta();
+        float[] d = in.takeLookDelta(0.18f);
         assertTrue(d[0] < 0f, "arrastar para a direita gira a visão para a direita (yaw diminui)");
 
         in.up(2);                                   // solta atirar: só ele
@@ -97,7 +97,7 @@ class HudInputTest {
         in.consumeTap(ButtonId.JUMP);
         in.up(6);
         in.dragged(5, 820f, 300f);
-        assertTrue(in.takeLookDelta()[0] != 0f, "a câmera continua girando");
+        assertTrue(in.takeLookDelta(0.18f)[0] != 0f, "a câmera continua girando");
     }
 
     @Test
@@ -105,9 +105,9 @@ class HudInputTest {
         in.down(5, 800f, 300f);
         in.down(6, 900f, 400f);
         in.dragged(6, 950f, 400f);
-        assertEquals(0f, in.takeLookDelta()[0], 1e-6f);
+        assertEquals(0f, in.takeLookDelta(0.18f)[0], 1e-6f);
         in.dragged(5, 810f, 300f);
-        assertTrue(in.takeLookDelta()[0] != 0f);
+        assertTrue(in.takeLookDelta(0.18f)[0] != 0f);
     }
 
     @Test

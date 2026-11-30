@@ -15,7 +15,11 @@ public final class AimZoom {
     public float fovDeg() { return fovDeg; }
 
     public void update(float dt, boolean aiming) {
-        float target = aiming ? FOV_AIM_DEG : FOV_NORMAL_DEG;
-        fovDeg += (target - fovDeg) * (1f - (float) Math.exp(-RATE * Math.max(dt, 0f)));
+        updateTo(dt, aiming ? FOV_AIM_DEG : FOV_NORMAL_DEG);
+    }
+
+    /** Vai ao campo de visão alvo (o da mira em uso) com a mesma suavização. */
+    public void updateTo(float dt, float targetFovDeg) {
+        fovDeg += (targetFovDeg - fovDeg) * (1f - (float) Math.exp(-RATE * Math.max(dt, 0f)));
     }
 }

@@ -65,6 +65,14 @@ public final class ThirdPersonRig {
         return MathUtils.clamp(room / -sinP, 0f, MAX_DISTANCE_M);
     }
 
+    /** Define a orientação (usado pelo coordenador de mira, que já resolveu o arrasto e a assistência). */
+    public void setOrientation(float yawDeg, float pitchDeg) {
+        yawDeg = wrap(yawDeg);
+        pitchDeg = MathUtils.clamp(pitchDeg, MIN_PITCH_DEG, MAX_PITCH_DEG);
+        this.yawDeg = yawDeg;
+        this.pitchDeg = pitchDeg;
+    }
+
     public void zoom(float dDistanceM) {
         distanceM = MathUtils.clamp(distanceM + dDistanceM, MIN_DISTANCE_M, MAX_DISTANCE_M);
     }
