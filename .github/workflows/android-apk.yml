@@ -2,6 +2,7 @@ name: APK Android
 
 # Compila o APK de teste no runner do GitHub, onde o Android SDK pode ser instalado.
 # O ambiente de desenvolvimento deste projeto não tem acesso ao SDK, então este workflow é a fonte do APK.
+# O projeto está na raiz do repositório: nenhum working-directory é necessário.
 
 on:
   push:
@@ -21,13 +22,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Instalar Android SDK
-        uses: android-actions/setup-android@v3
-
+      # O runner ubuntu-latest já traz o Android SDK em ANDROID_HOME. Usamos o sdkmanager dele
+      # diretamente (a action setup-android@v3 falhava ao rodar "sdkmanager tools").
       - name: Instalar plataforma e build-tools
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          SDKMANAGER="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | head -1)/sdkmanager"
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Permissão do wrapper
         run: chmod +x gradlew
