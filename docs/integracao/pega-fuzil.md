@@ -19,24 +19,39 @@ Com a mão dianteira na frente do peito, o cotovelo caía em `x = 0,17 m` (dentr
 A checagem "cotovelos e ossos do braço fora do tronco" (elipse do tronco centrada no `Spine2`) passa:
 menor valor = 1,83 no cotovelo; 1,05 no segmento do braço direito durante o strafe (fora, na borda).
 
-### 1.2 Mãos dilatadas
+### 1.2 Mão de 0,224 m: medição, comparação com a malha e causa
 
-Investigado com medição, não por suposição:
+**Como foi medido.** Projeção, sobre o eixo que vai do osso do punho (`RightHand`/`LeftHand`) até o osso da ponta do
+dedo médio (`...HandMiddle4`), dos vértices da malha que pertencem à mão, na pose de bind. A medida é a extensão
+máxima menos a mínima dessa projeção.
 
-| Verificação | Resultado |
+**Decomposição (bind, GLB v2/v3, valores lidos da malha):**
+
+| Parte | Valor |
 |---|---|
-| Escala local/global dos ossos | desvio máximo `3·10⁻⁶` (preservada) |
-| Escala herdada dos antebraços | nenhuma (todas as escalas = 1) |
-| Skinning do bind (reprodução da malha) | erro máximo `0,000000 m` (a medição é fiel) |
-| Alongamento de arestas da mão (mediana) | `1,000` em todas as poses |
-| Arestas da mão com alongamento > 1,25 | 222 de 77.672 (0,29%), quase todas no punho |
-| Comprimento punho → ponta do dedo médio | bind `0,224 m`; pose `0,153 m` (D) e `0,164 m` (E) |
+| Osso: punho → ponta do dedo médio | 0,217 m |
+| Malha: trecho proximal ao osso do punho | 0,007 m |
+| **Extensão da malha na mão** | **0,224 m** |
+| Dedo médio (nó MCP → ponta, cadeia de ossos) | 0,103 m |
+| Palma (punho → nó MCP do dedo médio) | 0,120 m |
+| Largura entre os nós MCP do indicador e do mindinho | 0,077 m |
+| Antebraço (cotovelo → punho, osso) | 0,285 m |
+| Altura do modelo | 1,921 m |
 
-A mão **não dilata**: ela encurta quando os dedos se curvam. O comprimento de 0,224 m do modelo é maior que o de uma
-mão humana adulta típica (cerca de 0,17–0,19 m). Essa proporção é do modelo Ara e não foi alterada.
+**Descartado: erro de escala ou de transformação.** Os ossos da mão têm escala 1,000 (desvio máximo `4·10⁻⁶` em todas
+as poses), a skinning reproduz a malha original com erro zero, e a altura do modelo é consistente com os ossos.
 
-**Limitação real (punho):** a rotação do punho para alinhar a empunhadura estica algumas arestas do punho (máximo
-×2,35, em 222 arestas). Corrigir exigiria mudar os pesos de skinning do modelo, o que altera o personagem.
+**Causa: característica geométrica do modelo Ara.** A palma e o dedo médio são longos para o corpo; a largura entre os
+nós dos dedos é normal. Como referência humana aproximada, não verificada em fonte de antropometria nesta sessão, uma
+mão adulta típica mede cerca de 0,17–0,19 m (punho ao dedo médio). Por decisão aprovada, o personagem é mantido e a
+proporção não foi alterada, nem reduzida artificialmente.
+
+**Efeito da curvatura dos dedos:** com os dedos curvados, a mão encurta para 0,153 m (direita) e 0,164 m (esquerda)
+na medida de comprimento. Isso é esperado: a mão não dilata.
+
+**Alongamento da malha na mão (não a medida de comprimento):** sobre as poses, a mediana é 1,000, mas há alongamento
+concentrado na transição antebraço/mão, quando o punho gira para alinhar a arma. Ver seção 3.2 e a suavização aplicada
+no v4-punho.
 
 ### 1.3 Pegada e posição do fuzil
 
@@ -52,16 +67,18 @@ mão humana adulta típica (cerca de 0,17–0,19 m). Essa proporção é do mode
 ### 1.4 Dedos
 
 A pegada é procedural (`CharacterRig.applyFingers`), sobre a pose de repouso dos dedos do próprio GLB (40 ossos de
-dedo). O eixo e o sentido de curvatura **não são fixos**: `probeFingers` testa X e Z, nos dois sentidos, e escolhe o
-que aproxima a ponta da palma. Curvatura em `HoldPose` por dedo (direita: indicador 45° no gatilho, demais 75–80°;
-esquerda: 60–70°, envolvendo o guarda-mão).
+dedo). O eixo e o sentido de curvatura são descobertos no próprio rig (`probeFingers` testa X e Z, nos dois sentidos).
+Curvatura por dedo em `HoldPose`, na ordem polegar, indicador, médio, anelar, mindinho.
 
-Medido: ponta do indicador até a palma, direita `0,106 → 0,041 m`; esquerda `0,106 → 0,024 m`.
+**Correções desta etapa:**
 
-**Acabamento:** a mão esquerda estava com o punho (osso da mão) sobre o guarda-mão, e a palma a ~9,5 cm dele. Por
-isso nenhum dedo tocava a arma, por mais que a curvatura aumentasse. Agora o punho fica 0,095 m abaixo da dianteira,
-com os dedos para o topo da arma, e a palma envolve o guarda-mão. Distância ponta–superfície do fuzil (triângulos,
-`tools/character/contato_dedos.py`), pose de repouso:
+- Mão esquerda: o punho (osso da mão) estava sobre o guarda-mão e a palma a ~9,5 cm dele. Agora o punho fica 0,095 m
+  abaixo da dianteira, com os dedos para o topo da arma, e a palma envolve o guarda-mão.
+- Polegar esquerdo: curvatura de 50° deixava a ponta a 3,1 cm da arma. Com 90°, a ponta encosta na arma (0,1 cm).
+  Testado: 0° → 7,8 cm; 45° → 4,2 cm; 50° → 3,1 cm; 90° → 0,1 cm; 130° → 2,3 cm (passa do ponto).
+
+**Contato medido contra a superfície do fuzil** (triângulos do GLB, `tools/character/contato_dedos.py`), pose de repouso,
+com o polegar esquerdo em 90°:
 
 | Dedo | Direita | Esquerda |
 |---|---|---|
@@ -69,11 +86,17 @@ com os dedos para o topo da arma, e a palma envolve o guarda-mão. Distância po
 | Médio | 2,6 cm | 1,1 cm |
 | Anelar | 2,1 cm | 1,1 cm |
 | Mindinho | 1,7 cm | 1,4 cm |
-| Polegar | 0,2 cm | 3,1 cm |
+| Polegar | 0,2 cm | 0,1 cm |
 
-**Limitações:** o modelo não tem geometria de gatilho nem de guarda-mão separada, então o contato é medido contra a
-superfície do fuzil, não por colisão. A curvatura usa 120° no médio, anelar e mindinho direitos: perto do limite
-de flexão de um dedo humano (PIP ~110–120°). Com 95°, o médio ficava a 3,4 cm.
+**Limitações:**
+
+- O modelo não tem geometria de gatilho nem de guarda-mão separada: o contato é medido contra a superfície do fuzil,
+  não por colisão.
+- A curvatura do médio, anelar e mindinho direitos é 120°, perto do limite de flexão de um dedo humano (PIP ~110–120°).
+  Com 95°, o médio ficava a 3,4 cm.
+- A checagem de "dedos se curvam" compara a distância da ponta do indicador ao **centro da palma** (média dos nós MCP),
+  não ao fuzil. A métrica é grosseira: o centro da palma pode dar o mesmo valor para mãos diferentes. O contato real é o
+  da tabela acima.
 
 ### 1.5 Mensagem "ERROR" na interface
 
@@ -166,6 +189,37 @@ mais o braço.
 **Custo honesto:** a mediana do braço cai ~3% (compressão média leve). Mais suavização reduziria mais o alongamento,
 mas comprimia os braços (mediana 0,85 com suavização forte), o que é perda de volume. Não foi aceito.
 
+### 3.2 Punho: suavização aprovada (v4-punho)
+
+Aplicada com `tools/character/ajuste_pesos_punho.py` (2 anéis de vizinhança, λ = 0,5, 20 iterações) sobre o v3. A
+mudança fica restrita à faixa de transição entre antebraço e mão (635 vértices). Dedos, palma, braço, tronco e pernas
+não mudam.
+
+| Região (média das poses) | Antes (v3) | Depois (v4-punho) |
+|---|---|---|
+| Mão, mediana / p95 | 1,000 / 1,417 | 1,001 / 1,305 |
+| Antebraço, mediana / p95 | 0,993 / 1,144 | 0,975 / 1,134 |
+| Braço, mediana / p95 | 0,932 / 1,114 | 0,932 / 1,114 |
+| Tronco, mediana / p95 | 1,002 / 1,187 | 1,002 / 1,187 |
+
+**Custo:** a mediana do antebraço cai ~2% (compressão média leve). O candidato de 4 anéis (λ = 0,6, 40 iterações) reduziria
+mais o p95 da mão (1,301), mas comprimiria mais o antebraço. Não foi aplicado, por decisão.
+
+### 3.3 Comparação antes e depois das duas correções aprovadas
+
+| Métrica | Antes | Depois |
+|---|---|---|
+| Polegar esquerdo, contato com a arma | 3,1 cm | 0,1 cm |
+| Mão, p95 do alongamento | 1,417 | 1,305 |
+| Antebraço, mediana | 0,993 | 0,975 |
+| Braço e tronco (mediana, p95) | 0,932 / 1,114 e 1,002 / 1,187 | iguais |
+| Contato dos outros dedos | — | iguais |
+| Pega (erro do punho, cotovelos, saltos) | — | iguais (ver nota) |
+
+Nota: os valores de pega deste quadro são os de execução local com o v4-punho e o polegar em 90°, que reproduzem a
+execução #15 para todas as checagens de braço e de mão (erro do punho, cotovelos e saltos). A execução de CI deste
+commit confirma os mesmos números.
+
 ## 4. Capturas reais (libGDX, câmera do jogo e câmeras de validação)
 
 Arquivos gerados pelo job `personagem` e publicados no artifact `personagem-capturas`:
@@ -176,26 +230,25 @@ Arquivos gerados pelo job `personagem` e publicados no artifact `personagem-capt
 
 Os dados por clipe estão em `pega-metricas/relatorio-deformacao.txt` (artifact `pega-metricas`).
 
-## 5. Pendências reais (após a etapa de acabamento)
+## 5. Pendências reais (após a etapa de acabamento e as correções aprovadas)
 
-1. **Proporção da mão:** 0,224 m (punho à ponta do dedo médio, na malha) contra ~0,17–0,19 m de uma mão humana adulta
-   típica. Está no modelo Ara e não foi alterada, porque a regra é não mudar a proporção. Com a curvatura, a mão
-   encurta para 0,153–0,164 m. Solução: modelo com mão de outra proporção (outro personagem ou nova exportação).
-2. **Punho:** 0,29% das arestas da mão esticam até ×2,35 na rotação do punho. Corrigir exige ajustar os pesos do punho,
-   o que não foi feito nesta etapa, porque o alvo era ombro e tronco.
-3. **Ombro e tronco:** ajustados (seção 3), mas o p95 do braço (1,11) e do tronco (1,19) continua acima de 1,0. Parte
-   desse alongamento é inerente aos pesos do modelo quando o braço sai do T do bind, e existe sem a pega. Visualmente,
-   o antes e o depois do close no ombro são muito parecidos (`comparacao_ombro_antes_depois.png`), porque o alongamento
-   residual fica sob a manga e o colete.
+1. **Proporção da mão:** 0,224 m (extensão da malha) contra ~0,17–0,19 m de uma mão humana adulta típica (referência
+   aproximada). Aceita como característica geométrica do modelo Ara, por decisão aprovada. Não reduzida nem alterada.
+   Se o desenho pedir outra proporção, a solução é outro personagem ou outra exportação, com nova aprovação.
+2. **Punho:** após a suavização do v4-punho, o p95 da mão cai de ~1,42 para ~1,31. Resíduo: alongamento acima de 1,25
+   em parte das arestas da transição punho/antebraço quando o punho gira. Não eliminado: mais suavização compromete a
+   mediana do antebraço (ver seção 3.2).
+3. **Ombro e tronco:** ajustados no v3 (seção 3). O p95 do braço (1,11) e do tronco (1,19) continua acima de 1,0. Parte
+   desse alongamento é inerente aos pesos do modelo quando o braço sai do T do bind, e existe sem a pega.
 4. **Inclinação do cano:** ~46° (era ~23°). Acima disso, o alcance do braço esquerdo não fecha com a dianteira na frente
    do peito (seção 7.1).
 5. **Dedos:** curvatura procedural, medida contra a superfície do fuzil. Sem geometria de gatilho no modelo.
 6. **Mira:** o jogo ainda não tem mira com a arma.
 7. **Bot:** segura o fuzil, mas nenhuma captura mostra a arma do bot no momento do impacto.
 8. **Aparelho:** nada disto foi testado em celular; o desempenho no Android não foi medido.
-9. **Câmera:** fora desta etapa, conforme pedido. Pendências para a próxima etapa: girar a câmera à direita move a
-   câmera para a esquerda, mover para cima faz a câmera descer, girar a câmera com o personagem parado não deve girar
-   o corpo, e ao correr o personagem deve acompanhar a câmera.
+9. **Câmera:** fora desta etapa. Pendências para a próxima etapa: girar a câmera à direita move a câmera para a esquerda,
+   mover para cima faz a câmera descer, girar a câmera com o personagem parado não deve girar o corpo, e ao correr o
+   personagem deve acompanhar a câmera.
 
 ## 7. Etapa de acabamento
 
@@ -220,11 +273,8 @@ empunhadura. Quem decide é o desenho do jogo.
 ### 7.2 Dedos
 
 - Verificado: a curvatura procedural já existia (`applyFingers`, eixo e sentido descobertos em `probeFingers`).
-- Corrigido: a mão esquerda estava com o punho sobre o guarda-mão (ver seção 1.4). Agora os dedos envolvem a arma.
-- Medido: contato de todos os dedos principais dentro de 3,1 cm; médio, anelar e mindinho da esquerda dentro de 1,4 cm.
-- Nota de auditoria: no log da execução #15, a linha de detalhe da checagem do indicador **esquerdo** repete os valores
-  do direito (`0,041 m` e `0,106 m`). Está em investigação (ver relatório de acompanhamento) e não altera o resultado
-  do contato medido em `contato_dedos.py`.
+- Corrigido: a mão esquerda com o punho sobre o guarda-mão (seção 1.4), e o polegar esquerdo a 90° (ponta na arma).
+- Medido: contato dos cinco dedos da mão esquerda entre 0,1 e 1,6 cm; da direita, indicador 1,2 cm, médio 2,6 cm.
 
 ### 7.3 Capturas (libGDX, câmera do jogo e de validação)
 

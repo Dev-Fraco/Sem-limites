@@ -99,8 +99,8 @@ jobs:
         shell: bash -eo pipefail {0}
         run: |
           mkdir -p pega-metricas
-          python3 tools/character/skin_deform_check.py assets/characters/sem-limites-operador/v3-ombro/medium_1024.glb pega-metricas/poses 2>&1 | tee pega-metricas/relatorio-deformacao.txt
-          python3 tools/character/contato_dedos.py assets/characters/sem-limites-operador/v3-ombro/medium_1024.glb pega-metricas/poses 2>&1 | tee pega-metricas/relatorio-contato-dedos.txt
+          python3 tools/character/skin_deform_check.py assets/characters/sem-limites-operador/v4-punho/medium_1024.glb pega-metricas/poses 2>&1 | tee pega-metricas/relatorio-deformacao.txt
+          python3 tools/character/contato_dedos.py assets/characters/sem-limites-operador/v4-punho/medium_1024.glb pega-metricas/poses 2>&1 | tee pega-metricas/relatorio-contato-dedos.txt
 
       - name: Publicar métricas da pega
         if: always()

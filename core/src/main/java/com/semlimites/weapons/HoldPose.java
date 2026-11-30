@@ -77,7 +77,7 @@ public final class HoldPose {
                 new Vector3(0.049f, 0.644f, -0.763f),    // segundo eixo principal: lado de cima da arma
                 0.25f,
                 new float[]{20f, 45f, 120f, 120f, 120f},    // direita: indicador no gatilho, demais envolvem a empunhadura
-                new float[]{50f, 90f, 95f, 95f, 90f});   // esquerda: envolve o guarda-mão
+                new float[]{90f, 90f, 95f, 95f, 90f});   // esquerda: envolve o guarda-mão (polegar a 90°: ponta na arma)
     }
 
     /** Ponto da mão esquerda (empunhadura dianteira), no referencial do socket. */
