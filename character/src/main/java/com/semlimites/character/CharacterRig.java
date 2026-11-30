@@ -69,8 +69,8 @@ public final class CharacterRig {
      * docs/integracao/pega-fuzil.md): o cotovelo fica para fora do tronco. O polo antigo (0,3; -1; -0,5) colocava o
      * cotovelo esquerdo dentro do tronco, em x = 0,17 m; a meia-largura do tronco é 0,19 m.
      */
-    private static final Vector3 RIGHT_POLE = new Vector3(-0.3f, -0.9f, -0.4f);
-    private static final Vector3 LEFT_POLE = new Vector3(1.0f, -0.5f, -0.2f);
+    private static final Vector3 RIGHT_POLE = new Vector3(0.0f, -1.0f, 1.0f);
+    private static final Vector3 LEFT_POLE = new Vector3(1.0f, -0.5f, 0.0f);
 
     /** Dedos: polegar, indicador, médio, anelar, mindinho. Fração da curvatura em MCP, PIP e DIP. */
     private static final String[] FINGERS = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
@@ -379,9 +379,12 @@ public final class CharacterRig {
         // mão esquerda: segura a empunhadura dianteira, com os dedos ao longo do cano
         Vector3 foreGrip = hold.foreGripLocal(new Vector3()).mul(weapon);
         Vector3 barrel = new Vector3(hold.barrelLocal).rot(weapon).nor();
-        // torção da mão esquerda: o eixo "para cima" da arma (no modelo), não a torção herdada do clipe
         Vector3 weaponUp = new Vector3(hold.upLocal).rot(weapon).nor();
-        solveArm("Left", foreGrip, LEFT_POLE, null, barrel, weaponUp);
+        // mão esquerda sob o guarda-mão: dedos (eixo Y do osso) para o topo da arma, punho abaixo da dianteira,
+        // para que a palma (~0,095 m do punho) fique sobre o guarda-mão e os dedos o envolvam
+        Vector3 dedos = new Vector3(weaponUp).scl(-1f);   // dedos apontam para cima, a partir de baixo da arma
+        Vector3 punhoEsq = new Vector3(foreGrip).mulAdd(dedos, -0.095f);
+        solveArm("Left", punhoEsq, LEFT_POLE, null, dedos, new Vector3(barrel).scl(-1f));
         applyFingers(hold);
         inst.calculateTransforms();
     }

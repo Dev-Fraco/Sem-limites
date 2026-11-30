@@ -67,15 +67,17 @@ public final class HoldPose {
                 // ancorado ao ombro direito (osso RightArm): no salto o tronco desce ~25 cm, e uma pega presa ao
                 // tronco fica perto demais do ombro (abaixo do limite de dobra). Presa ao ombro, a distância é fixa.
                 "RightArm",
-                // empunhadura ~(-0.19, 1.25, 0.14) no modelo em pose de bind; offset em relação ao ombro
-                new Vector3(0.019f, -0.295f, 0.12f),
-                new Vector3(0.85f, -0.40f, 0.33f),       // cano cruza à frente do corpo, inclinado ~23° para baixo
+                // empunhadura ~(-0.14, 1.34, 0.17): na frente do peito, à direita. Offset em relação ao ombro.
+                // Cano a ~46 graus para baixo: o máximo com as mãos e o cano fora do tronco e os cotovelos naturais
+                // (ver docs/integracao/pega-fuzil.md, seção 1.3). Mais baixo exige o braço esquerdo além do alcance.
+                new Vector3(0.069f, -0.203f, 0.151f),
+                new Vector3(0.69f, -0.72f, 0.10f),       // cano cruza à frente do peito, inclinado ~46° para baixo
                 new Vector3(-0.089f, 0.764f, 0.639f),    // eixo do cano: sentido da ponta (oposto ao eixo PCA medido,
                                                          // que vai do punho para a coronha)
                 new Vector3(0.049f, 0.644f, -0.763f),    // segundo eixo principal: lado de cima da arma
-                0.20f,
-                new float[]{20f, 45f, 75f, 80f, 80f},    // direita: indicador no gatilho, demais envolvem a empunhadura
-                new float[]{30f, 60f, 70f, 70f, 65f});   // esquerda: envolve o guarda-mão
+                0.25f,
+                new float[]{20f, 45f, 120f, 120f, 120f},    // direita: indicador no gatilho, demais envolvem a empunhadura
+                new float[]{50f, 90f, 95f, 95f, 90f});   // esquerda: envolve o guarda-mão
     }
 
     /** Ponto da mão esquerda (empunhadura dianteira), no referencial do socket. */

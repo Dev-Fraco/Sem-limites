@@ -45,9 +45,9 @@ mão humana adulta típica (cerca de 0,17–0,19 m). Essa proporção é do mode
 - **Pega ancorada ao ombro direito** (`RightArm`), não ao tronco (`Spine2`). Com o tronco no `Spine2`, o salto
   comprimia o torso em ~25 cm; a distância ombro–empunhadura caía para 0,10 m, abaixo do limite de dobra do cotovelo
   (0,12 m). Ancorada ao ombro, a distância é fixa.
-- **Inclinação do cano: ~23° para baixo.** Não é mais: o alcance do braço esquerdo limita. Com a dianteira a 0,20 m da
-  empunhadura, a mão esquerda já chega a 0,48 m dos 0,56 m do braço. Uma inclinação maior exigiria o braço esquerdo
-  esticado ou uma pega mais baixa, inalcançável sem o cotovelo cruzar o corpo.
+- **Inclinação do cano (etapa de acabamento): ~46° para baixo**, com a empunhadura na altura do peito
+  (`(-0,14; 1,34; 0,17)` no modelo) e a dianteira a 0,25 m dela. Antes era ~23°. Ver seção 7.1 para a busca
+  numérica e o trade-off de altura.
 
 ### 1.4 Dedos
 
@@ -58,8 +58,22 @@ esquerda: 60–70°, envolvendo o guarda-mão).
 
 Medido: ponta do indicador até a palma, direita `0,106 → 0,041 m`; esquerda `0,106 → 0,024 m`.
 
-**Limitação:** o modelo não tem geometria de gatilho nem de empunhadura separada; o contato dos dedos é aproximado
-pela curvatura, não por colisão.
+**Acabamento:** a mão esquerda estava com o punho (osso da mão) sobre o guarda-mão, e a palma a ~9,5 cm dele. Por
+isso nenhum dedo tocava a arma, por mais que a curvatura aumentasse. Agora o punho fica 0,095 m abaixo da dianteira,
+com os dedos para o topo da arma, e a palma envolve o guarda-mão. Distância ponta–superfície do fuzil (triângulos,
+`tools/character/contato_dedos.py`), pose de repouso:
+
+| Dedo | Direita | Esquerda |
+|---|---|---|
+| Indicador | 1,2 cm (no gatilho) | 1,6 cm |
+| Médio | 2,6 cm | 1,1 cm |
+| Anelar | 2,1 cm | 1,1 cm |
+| Mindinho | 1,7 cm | 1,4 cm |
+| Polegar | 0,2 cm | 3,1 cm |
+
+**Limitações:** o modelo não tem geometria de gatilho nem de guarda-mão separada, então o contato é medido contra a
+superfície do fuzil, não por colisão. A curvatura usa 120° no médio, anelar e mindinho direitos: perto do limite
+de flexão de um dedo humano (PIP ~110–120°). Com 95°, o médio ficava a 3,4 cm.
 
 ### 1.5 Mensagem "ERROR" na interface
 
@@ -119,9 +133,25 @@ Transições cobertas pela sequência: repouso → andar → correr → repouso 
 | Antebraço (p95) | 1,06 | 1,22 | 1,21–1,22 |
 | Mão (mediana) | 1,000 | 1,000 | 1,000 |
 
-**Limitação real (ombro e tronco):** o alongamento de 1,2–1,3 (p95) no ombro e no pescoço já existe sem a pega. Aparece
-quando o braço sai da pose em T do bind, pelos pesos de skinning do próprio modelo. A pega aumenta um pouco o tronco
-(1,15 → 1,33). Corrigir exigiria editar os pesos do modelo, o que altera o personagem; por isso fica documentado.
+**Ajuste de pesos (etapa de acabamento), em `v3-ombro/`:** a parte do ombro, pescoço, peito e tronco que esticava
+foi suavizada com `tools/character/ajuste_pesos_ombro.py`. Só os pesos (`JOINTS_0`/`WEIGHTS_0`) de ~7.500 vértices
+dessas regiões mudaram. Mãos e pernas ficaram de fora. O `v2` original permanece intacto.
+
+Média sobre as poses, original (v2) → ajustado (v3):
+
+| Região | Mediana (v2 → v3) | p95 (v2 → v3) |
+|---|---|---|
+| Braço | 0,963 → 0,924 | 1,24 → 1,11 |
+| Antebraço | 1,000 → 0,992 | 1,25 → 1,15 |
+| Tronco | 1,000 → 1,000 | 1,32 → 1,19 |
+| Mão | 1,000 → 1,000 | 1,46 → 1,46 |
+
+Arestas acima de 1,25 (todas as poses): 4,63% → 2,20%. Pior aresta: ×3,09 → ×2,96. O pior caso restante está na base
+do pescoço, no ombro direito, na pose sem a pega (~129 arestas acima de ×2), e não foi corrigido para não comprimir
+mais o braço.
+
+**Custo honesto:** a mediana do braço cai ~3% (compressão média leve). Mais suavização reduziria mais o alongamento,
+mas comprimia os braços (mediana 0,85 com suavização forte), o que é perda de volume. Não foi aceito.
 
 ## 4. Capturas reais (libGDX, câmera do jogo e câmeras de validação)
 
@@ -133,18 +163,57 @@ Arquivos gerados pelo job `personagem` e publicados no artifact `personagem-capt
 
 Os dados por clipe estão em `pega-metricas/relatorio-deformacao.txt` (artifact `pega-metricas`).
 
-## 5. Pendências reais
+## 5. Pendências reais (após a etapa de acabamento)
 
-1. **Inclinação do cano** limitada a ~23° pelo alcance do braço esquerdo. Para ir além, é preciso redesenhar a arma
-   (fuzil mais curto ou dianteira mais próxima do corpo) ou aceitar outra pega.
-2. **Deformação de ombro e tronco** pelos pesos do modelo (seção 3). Solução: editar os pesos do GLB em ferramenta de
-   modelagem, com nova licença e versão do personagem.
-3. **Punho:** 0,29% das arestas da mão esticam até ×2,35 com a rotação do punho. Mesma causa da seção 2.
-4. **Proporção da mão:** 0,224 m contra ~0,17–0,19 m humanos. É do modelo Ara; não foi alterada.
-5. **Dedos:** curvatura procedural, sem colisão com geometria de gatilho ou empunhadura.
-6. **Mira:** o jogo ainda não tem mira com a arma, então não há captura de mirar.
+1. **Proporção da mão:** 0,224 m (punho à ponta do dedo médio, na malha) contra ~0,17–0,19 m de uma mão humana adulta
+   típica. Está no modelo Ara e não foi alterada, porque a regra é não mudar a proporção. Com a curvatura, a mão
+   encurta para 0,153–0,164 m. Solução: modelo com mão de outra proporção (outro personagem ou nova exportação).
+2. **Punho:** 0,29% das arestas da mão esticam até ×2,35 na rotação do punho. Corrigir exige ajustar os pesos do punho,
+   o que não foi feito nesta etapa, porque o alvo era ombro e tronco.
+3. **Ombro e tronco:** ajustados (seção 3), mas o p95 do braço (1,11) e do tronco (1,19) continua acima de 1,0. Parte
+   desse alongamento é inerente aos pesos do modelo quando o braço sai do T do bind, e existe sem a pega. Visualmente,
+   o antes e o depois do close no ombro são muito parecidos (`comparacao_ombro_antes_depois.png`), porque o alongamento
+   residual fica sob a manga e o colete.
+4. **Inclinação do cano:** ~46° (era ~23°). Acima disso, o alcance do braço esquerdo não fecha com a dianteira na frente
+   do peito (seção 7.1).
+5. **Dedos:** curvatura procedural, medida contra a superfície do fuzil. Sem geometria de gatilho no modelo.
+6. **Mira:** o jogo ainda não tem mira com a arma.
 7. **Bot:** segura o fuzil, mas nenhuma captura mostra a arma do bot no momento do impacto.
 8. **Aparelho:** nada disto foi testado em celular; o desempenho no Android não foi medido.
-9. **Câmera:** fora desta etapa, conforme pedido. Pendências registradas para a próxima etapa: girar a câmera à direita
-   move a câmera para a esquerda, mover para cima faz a câmera descer, girar a câmera com o personagem parado não deve
-   girar o corpo, e ao correr o personagem deve acompanhar a câmera.
+9. **Câmera:** fora desta etapa, conforme pedido. Pendências para a próxima etapa: girar a câmera à direita move a
+   câmera para a esquerda, mover para cima faz a câmera descer, girar a câmera com o personagem parado não deve girar
+   o corpo, e ao correr o personagem deve acompanhar a câmera.
+
+## 7. Etapa de acabamento
+
+### 7.1 Inclinação do cano: por que ~46° é o limite prático
+
+A busca numérica (amostragem aleatória de posições da empunhadura, direção do cano e distância da dianteira) testou
+os seguintes critérios: o cano e as mãos fora do volume do tronco (elipse de 0,19 × 0,13 m), cotovelos entre 45° e
+170°, distância ombro–mão dentro do alcance (0,56 m), e a dianteira à frente do peito.
+
+- A inclinação depende da altura da empunhadura. Com a empunhadura na altura da cintura, a busca só encontrou cerca de
+  23° com a dianteira a 0,20 m: abaixo disso, a mão esquerda precisa de um braço quase esticado para alcançar a
+  dianteira. Foi essa a geometria da etapa anterior.
+- Com a empunhadura no peito (y ≈ 1,34), a inclinação máxima viável encontrada foi ~46°, com o cotovelo esquerdo a
+  104–124° e o direito a 56–65°.
+- Empunhadura mais externa (x ≈ -0,22): o cotovelo esquerdo sobe para ~124°, e o alcance fica mais justo. Por isso a
+  empunhadura foi mantida em x ≈ -0,14.
+
+Trade-off: 46° exige a arma mais alta, e a coronha fica perto do ombro direito. É a postura de *low ready alto*
+(port/ready), não de cano apontando ao chão. Um low ready mais baixo (cano a 20–30°) continua possível, mas exige outra
+empunhadura. Quem decide é o desenho do jogo.
+
+### 7.2 Dedos
+
+- Verificado: a curvatura procedural já existia (`applyFingers`, eixo e sentido descobertos em `probeFingers`).
+- Corrigido: a mão esquerda estava com o punho sobre o guarda-mão (ver seção 1.4). Agora os dedos envolvem a arma.
+- Medido: contato de todos os dedos principais dentro de 3,1 cm; médio, anelar e mindinho da esquerda dentro de 1,4 cm.
+
+### 7.3 Capturas (libGDX, câmera do jogo e de validação)
+
+Arquivos publicados no artifact `personagem-capturas`:
+
+- `01` costas, `02` frente, `03` lado esquerdo, `04` lado direito, `05` 45° (parado)
+- `06` andando 45°, `07` correndo de costas, `08` strafe esquerda, `09` strafe direita, `10` pulo
+- `11` close nas duas mãos, `12` close no ombro direito (antes e depois em `comparacao_ombro_antes_depois.png`)

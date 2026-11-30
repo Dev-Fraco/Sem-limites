@@ -35,7 +35,7 @@ import java.util.Set;
  * clipes, escala e orientação, e aplica-se um clipe para confirmar que o esqueleto se move.
  */
 public final class CharacterChecks {
-    public static final String MEDIUM = "assets/characters/sem-limites-operador/v2/medium_1024.glb";
+    public static final String MEDIUM = "assets/characters/sem-limites-operador/v3-ombro/medium_1024.glb";
     public static final String CLIPS_DIR = "assets/characters/sem-limites-operador/clips/";
     /** Clipes com origem CMU documentada (os únicos aprovados). */
     public static final String[] APPROVED_CLIPS = {"walk", "walk_slouch", "run", "strafe_left", "strafe_right", "jump",

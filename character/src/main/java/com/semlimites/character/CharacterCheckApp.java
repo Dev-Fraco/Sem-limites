@@ -46,11 +46,11 @@ public final class CharacterCheckApp extends ApplicationAdapter {
     private static final String[] HOLD_SHOTS = {
             "01-parado-costas", "02-parado-frente", "03-parado-esquerda", "04-parado-direita", "05-parado-45",
             "06-andando-45", "07-correndo-costas", "08-strafe-esquerda-frente", "09-strafe-direita-frente", "10-pulo-direita",
-            "11-maos-close-frente"};
-    private static final String[] HOLD_CLIPS = {null, null, null, null, null, "walk", "run", "strafe_left", "strafe_right", "jump", null};
-    private static final float[] HOLD_TIMES = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.6f, 0.4f, 0.5f, 0.5f, 0.9f, 0.5f};
+            "11-maos-close-frente", "12-ombro-direito-close"};
+    private static final String[] HOLD_CLIPS = {null, null, null, null, null, "walk", "run", "strafe_left", "strafe_right", "jump", null, null};
+    private static final float[] HOLD_TIMES = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.6f, 0.4f, 0.5f, 0.5f, 0.9f, 0.5f, 0.5f};
     // 0 = frente, 1 = lado direito, 2 = costas, 3 = lado esquerdo, 4 = 45° (costas e direita)
-    private static final int[] HOLD_CAM = {2, 0, 3, 1, 4, 4, 2, 0, 0, 1, 5};
+    private static final int[] HOLD_CAM = {2, 0, 3, 1, 4, 4, 2, 0, 0, 1, 5, 6};
     private CharacterRig holdRig;
     private SceneManager holdSm;
     private int holdIndex;
@@ -173,9 +173,10 @@ public final class CharacterCheckApp extends ApplicationAdapter {
             case 3: cam.position.set(3.0f, 1.2f, 0f); break;
             case 4: cam.position.set(-2.12f, 1.3f, -2.12f); break;
             case 5: cam.position.set(-0.45f, 1.3f, 0.95f); break;   // close nas mãos, de frente e pela direita
+            case 6: cam.position.set(-0.95f, 1.5f, 0.55f); break;   // close no ombro direito (deformação de skin)
             default: cam.position.set(0f, 1.2f, -3.0f); break;
         }
-        cam.lookAt(view == 5 ? -0.12f : 0f, view == 5 ? 1.2f : 1.0f, view == 5 ? 0.2f : 0f);
+        cam.lookAt(view == 5 ? -0.12f : view == 6 ? -0.2f : 0f, view == 5 ? 1.2f : view == 6 ? 1.45f : 1.0f, view == 5 ? 0.2f : 0f);
         cam.up.set(0f, 1f, 0f);
         cam.update();
     }
