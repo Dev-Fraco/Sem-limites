@@ -73,10 +73,21 @@ public final class ThirdPersonRig {
     public float pitchDeg() { return pitchDeg; }
     public float distanceM() { return distanceM; }
 
-    /** Direção para onde a câmera olha (vetor unitário). */
+    private float kickPitchDeg, kickYawDeg;
+
+    /**
+     * Coice do disparo, somado só à direção de visão (3D): a mira sobe e desvia, e o tiro segue a mira. Não altera a
+     * orientação de movimento nem os limites de {@link #rotate}.
+     */
+    public void setKick(float pitchDeg, float yawDeg) {
+        kickPitchDeg = pitchDeg;
+        kickYawDeg = yawDeg;
+    }
+
+    /** Direção para onde a câmera olha (vetor unitário), com o coice do disparo. */
     public Vector3 forward(Vector3 out) {
-        float y = MathUtils.degreesToRadians * yawDeg;
-        float p = MathUtils.degreesToRadians * pitchDeg;
+        float y = MathUtils.degreesToRadians * (yawDeg + kickYawDeg);
+        float p = MathUtils.degreesToRadians * (pitchDeg + kickPitchDeg);
         return out.set(MathUtils.sin(y) * MathUtils.cos(p), -MathUtils.sin(p), MathUtils.cos(y) * MathUtils.cos(p));
     }
 

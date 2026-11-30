@@ -14,6 +14,11 @@ public final class WeaponSpec {
     public final float reloadS;
 
     public WeaponSpec(String name, float damage, float fireIntervalS, int magazine, int reserve, float reloadS) {
+        this(name, damage, fireIntervalS, magazine, reserve, reloadS, RecoilSpec.none());
+    }
+
+    public WeaponSpec(String name, float damage, float fireIntervalS, int magazine, int reserve, float reloadS,
+                      RecoilSpec recoil) {
         if (magazine <= 0 || reserve < 0 || fireIntervalS <= 0f || reloadS <= 0f || damage <= 0f) {
             throw new IllegalArgumentException("parâmetros inválidos para " + name);
         }
@@ -23,10 +28,14 @@ public final class WeaponSpec {
         this.magazine = magazine;
         this.reserve = reserve;
         this.reloadS = reloadS;
+        this.recoil = recoil;
     }
+
+    /** Recuo desta arma. Cada arma tem o seu (não há recuo único). */
+    public final RecoilSpec recoil;
 
     /** Arma de teste da sala de treinamento (rifle de assalto genérico). */
     public static WeaponSpec trainingRifle() {
-        return new WeaponSpec("RIFLE DE TREINO", 25f, 0.1f, 30, 120, 2.0f);
+        return new WeaponSpec("RIFLE DE TREINO", 25f, 0.1f, 30, 120, 2.0f, RecoilSpec.rifle());
     }
 }

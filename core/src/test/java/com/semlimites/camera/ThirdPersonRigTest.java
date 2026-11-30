@@ -189,4 +189,17 @@ class ThirdPersonRigTest {
         rig.setShoulderOffsetM(-1f);
         assertEquals(0f, rig.shoulderOffsetM(), 1e-6f);
     }
+
+    @Test
+    void coiceDoDisparoSobeAVisaoSemMexerNoMovimento() {
+        ThirdPersonRig rig = new ThirdPersonRig();
+        rig.rotate(30f, 0f);
+        Vector3 fwdAntes = rig.forward(new Vector3());
+        Vector3 flatAntes = rig.forwardFlat(new Vector3());
+        rig.setKick(2f, 0f);
+        assertTrue(rig.forward(new Vector3()).dst(fwdAntes) > 1e-4f, "o coice muda a visão");
+        assertEquals(flatAntes.x, rig.forwardFlat(new Vector3()).x, 1e-6f, "o movimento não muda");
+        rig.setKick(0f, 0f);
+        assertEquals(fwdAntes.dst(rig.forward(new Vector3())), 0f, 1e-6f, "sem coice, a visão volta");
+    }
 }
