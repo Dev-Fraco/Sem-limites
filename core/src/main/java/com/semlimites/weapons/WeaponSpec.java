@@ -2,6 +2,9 @@ package com.semlimites.weapons;
 
 /** Dados de uma arma (imutáveis). Novas armas entram como novos objetos WeaponSpec, sem mudar a lógica. */
 public final class WeaponSpec {
+    /** Reserva máxima que a arma pode carregar (munição coletada não passa disso). */
+    public static final int RESERVE_MAX = 240;
+
     public final String name;
     public final float damage;
     /** Intervalo mínimo entre tiros (s). */

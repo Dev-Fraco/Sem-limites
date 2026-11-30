@@ -36,6 +36,13 @@ public final class WeaponState {
         return true;
     }
 
+    /** Acrescenta munição à reserva (limite {@link WeaponSpec#RESERVE_MAX}). Devolve quanto entrou. */
+    public int addReserve(int rounds) {
+        int take = Math.min(Math.max(0, rounds), WeaponSpec.RESERVE_MAX - reserve);
+        reserve += take;
+        return take;
+    }
+
     public void update(float dt) {
         cooldownS = Math.max(0f, cooldownS - dt);
         if (reloading) {

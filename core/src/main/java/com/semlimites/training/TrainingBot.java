@@ -30,6 +30,13 @@ public final class TrainingBot {
         return damage;
     }
 
+    /** Dano de explosão (granada): conta no total, mas não é um acerto de tiro. */
+    public void explosionDamage(float damage) {
+        if (damage <= 0f) return;
+        totalDamage += damage;
+        lastDamage = damage;
+    }
+
     /** Fração da barra de vida mostrada. Sempre cheia: vida infinita. */
     public float healthFraction() {
         return 1f;
