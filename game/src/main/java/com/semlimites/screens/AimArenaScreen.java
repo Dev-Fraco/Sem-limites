@@ -56,7 +56,7 @@ import java.util.Random;
  * Controles (tela virtual 1280x720): arraste na metade direita para mirar; FOGO e MIRAR nos botões de baixo à direita;
  * MODO troca PADRAO / PRECISO AO MIRAR / CONTROLE TOTAL; MIRA troca a mira; ZERAR limpa os números; RECARREGAR.
  *
- * Alvo: cada bot tem 100 de vida. Morto, some e volta depois de 2,5 s (RESPAWN_SEG). Os alvos são cápsulas (o
+ * Alvo: cada bot tem 200 de vida. Morto, some e volta depois de 2,5 s (RESPAWN_SEG). Os alvos são cápsulas (o
  * personagem definitivo ainda não foi aprovado); o rifle de treino é a única arma com dados.
  */
 public class AimArenaScreen extends ScreenAdapter {

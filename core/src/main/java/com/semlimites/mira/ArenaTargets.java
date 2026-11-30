@@ -5,7 +5,7 @@ package com.semlimites.mira;
  * volta depois de {@link BotMira#RESPAWN_SEG}. Os números (acertos, dano, abates, tiros) ficam aqui para serem testados.
  */
 public final class ArenaTargets {
-    public static final float HP = 100f;
+    public static final float HP = 200f;
 
     private final float[] hp;
     private final float[] respawnS;

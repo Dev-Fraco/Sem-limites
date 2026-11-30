@@ -145,7 +145,7 @@ permitidos. PULAR só no chão, em pé, sem cura, sem repetir no ar. Testado em 
 10. Não testado em aparelho Android.
 
 ### 10.1 Arena de mira e ajustes (integração do sistema enviado)
-- `AimArenaScreen` (lobby > ARENA DE MIRA): 3 alvos em cápsula (PARADO, ANDANDO, CORRENDO), 100 de vida, somem ao
+- `AimArenaScreen` (lobby > ARENA DE MIRA): 3 alvos em cápsula (PARADO, ANDANDO, CORRENDO), 200 de vida, somem ao
   morrer e voltam em 2,5 s. Modos PADRAO / PRECISO AO MIRAR / CONTROLE TOTAL, miras, recuo, FOGO, MIRAR, RECARREGAR,
   ZERAR. Sem personagem visível (a câmera fica na altura da cabeça).
 - `AimSettingsScreen` (lobby > CONFIGURACOES): barras de 0 a 200, duas colunas, RESTAURAR PADROES, salva ao voltar.
