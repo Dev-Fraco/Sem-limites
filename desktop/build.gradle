@@ -2,7 +2,9 @@ plugins {
     id 'application'
 }
 
+// JitPack: gdx-gltf 2.3.0 chega pelo :game > :character (dependência transitiva).
 repositories {
+    maven { url 'https://jitpack.io' }
     maven { url 'https://repo1.maven.org/maven2' }
 }
 

@@ -3,7 +3,9 @@ plugins {
     id 'java-library'
 }
 
+// JitPack: gdx-gltf 2.3.0 (dependência transitiva via :character). Repositórios do consumidor valem para o grafo inteiro.
 repositories {
+    maven { url 'https://jitpack.io' }
     maven { url 'https://repo1.maven.org/maven2' }
 }
 
