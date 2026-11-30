@@ -23,7 +23,6 @@ import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector3;
-import com.badlogic.gdx.math.collision.Ray;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.semlimites.anim.LocomotionMachine;
@@ -39,6 +38,9 @@ import com.semlimites.combat.Capsule;
 import com.semlimites.combat.Grenade;
 import com.semlimites.combat.ShotResolver;
 import com.semlimites.combat.SkeletonLayout;
+import com.semlimites.fx.ShotEffects;
+import com.semlimites.weapons.RecoilState;
+import com.badlogic.gdx.math.collision.Ray;
 import com.semlimites.hud.ButtonId;
 import com.semlimites.hud.HudInput;
 import com.semlimites.hud.HudLayout;
@@ -157,6 +159,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private float grenadeChargeS;
     private boolean grenadeWasHeld;
     private LootBox nearLoot;
+    private final RecoilState recoil = new RecoilState();
+    private final Vector3 muzzleTmp = new Vector3();
+    private ShotEffects fx;
     /** Blend da postura de combate (0 = pega baixa, 1 = coronha no ombro). */
     private float aimBlendS;
     static final float AIM_POSE_RATE = 6f;
@@ -227,6 +232,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         CharacterAssets assets = CharacterAssets.get();          // carrega uma vez, reutilizado
         sm = new SceneManager(80);
         sm.camera = cam;
+        fx = new ShotEffects(sm);
         env = sm.environment;
         env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.45f, 0.45f, 0.5f, 1f));
         env.add(new DirectionalLight().set(0.9f, 0.88f, 0.8f, -0.4f, -1f, -0.35f));
@@ -365,6 +371,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         moveAndAnimate(dt, held(ButtonId.RUN), canRun, aiming);
         aimZoom.update(dt, aiming);
         updateGrenades(dt);
+        recoil.update(dt, weapon.spec().recoil);
+        rig.setKick(recoil.pitchDeg(), recoil.yawDeg());
+        fx.update(dt);
         updateCamera(dt);
 
         botRig.setPlacement(0f, BOT_Z_M, 180f);
@@ -589,6 +598,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         player.setPlacement(playerPos.x, playerPos.z, ground.bodyYawDeg());
         rig.forward(tmp);                                   // direção 3D da mira (com a inclinação da câmera)
         player.setAimPose(aimBlendS, tmp);
+        player.setRecoil(recoil.pitchDeg(), recoil.backM());
         player.update(dt, loco.state() != LocomotionMachine.State.JUMP);
         if (loco.state() == LocomotionMachine.State.JUMP) {
             float footWorld = player.lowestFootY() + player.rootYValue();
@@ -626,19 +636,35 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         bodyRight.set(-MathUtils.cos(y), 0f, MathUtils.sin(y));
     }
 
-    /** Um tiro (cadência e munição já validadas por {@link WeaponState#tryFire()}). */
+    /**
+     * Um tiro (cadência e munição já validadas por {@link WeaponState#tryFire()}). A mira (centro da câmera) decide o
+     * alvo e o dano, pelo sistema de disparo existente. A boca do cano (socket "Muzzle") é a origem visual: se uma
+     * parede está entre a boca e o ponto de mira, o tiro para na parede e não atinge o alvo.
+     */
     private void fireShot() {
         ray.set(camPos, fwd);
         ShotResolver.Result r = ShotResolver.resolveCapsules(ray, RANGE_M, colliders, botCapsules);
-        if (r.kind == ShotResolver.Kind.BODY) {
+        player.muzzleWorld(muzzleTmp);
+        Vector3 end = ShotResolver.muzzleClearance(muzzleTmp, r.point, colliders, new Vector3());
+        boolean blocked = ShotResolver.muzzleBlocked(muzzleTmp, r.point, colliders);
+        ShotEffects.Impact impact;
+        if (blocked) {
+            lastInfo = "BLOQUEADO: parede entre a boca e a mira";
+            impact = ShotEffects.Impact.WALL;
+        } else if (r.kind == ShotResolver.Kind.BODY) {
             float damage = bot.hit(weapon.spec().damage, r.region);
             popups.add(new Popup(r.region.label + " -" + (int) damage, r.point));
             lastInfo = "ULTIMO: " + r.region.label + " -" + (int) damage;
+            impact = ShotEffects.Impact.BODY;
         } else if (r.kind == ShotResolver.Kind.WORLD) {
             lastInfo = "PAREDE";
+            impact = end.y < 0.05f ? ShotEffects.Impact.FLOOR : ShotEffects.Impact.WALL;
         } else {
             lastInfo = "ERROU";
+            impact = ShotEffects.Impact.NONE;
         }
+        recoil.onShot(weapon.spec().recoil);
+        fx.spawn(muzzleTmp, end, impact);
     }
 
     /** Teste de fumaça: um tiro, sem o botão. */
@@ -802,6 +828,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 + " kits=" + inv.medkits() + " granadas=" + inv.grenades() + " paredes=" + inv.walls()
                 + " paredes_na_sala=" + walls.count() + " caixas=" + loot.size()
                 + " pente=" + weapon.magazine() + " reserva=" + weapon.reserve()
+                + " recuo_pitch=" + f(recoil.pitchDeg()) + " recuo_yaw=" + f(recoil.yawDeg()) + " recuo_recuo_m=" + f(recoil.backM())
+                + " tiros=" + recoil.shots() + " postura_ombro=" + f(aimBlendS) + " efeitos_vivos=" + fx.liveCount()
                 + " caixa_ao_alcance=" + (nearLoot == null ? "nao" : "sim(" + nearLoot.medkits() + "kit,"
                 + nearLoot.grenades() + "gr," + nearLoot.walls() + "par," + nearLoot.ammo() + "bal)")
                 + " modal=" + input.isModal() + " | bot: acertos=" + bot.hits() + " dano=" + (int) bot.totalDamage()
@@ -970,6 +998,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         batch.dispose();
         font.dispose();
         mobileHud.dispose();
+        if (fx != null) fx.dispose();
         for (Model m : roomModels) m.dispose();
     }
 }

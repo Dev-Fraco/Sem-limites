@@ -52,13 +52,15 @@ public final class DesktopLauncher {
                 CharacterTrainingScreen tr = (CharacterTrainingScreen) s;
                 t += Gdx.graphics.getDeltaTime();
                 if (poseScript) runPoseScript(tr);
+                else if (combatScript) runCombatScript(tr);
                 else if (hudScript) runHudScript(tr); else if (cameraScript) runCameraScript(tr); else runScript(tr);
-                if (poseScript ? poseDone : hudScript ? hudDone : cameraScript ? camDone : t >= smokeSeconds) Gdx.app.exit();
+                if (poseScript ? poseDone : (hudScript || combatScript) ? hudDone : cameraScript ? camDone : t >= smokeSeconds) Gdx.app.exit();
             }
 
             private final boolean cameraScript = "true".equals(System.getProperty("smoke.camera"));
             private final boolean hudScript = "true".equals(System.getProperty("smoke.hud"));
             private final boolean poseScript = "true".equals(System.getProperty("smoke.pose"));
+            private final boolean combatScript = "true".equals(System.getProperty("smoke.combat"));
             private boolean poseDone;
             private int poseStep;
             private float poseT;
@@ -207,6 +209,52 @@ public final class DesktopLauncher {
                 act(0.3f, () -> { tapAt(JUMP, 19); hudLogLater("H39 PULAR", null); });
                 act(0.6f, () -> hudLog("H40 apos o pulo"));
                 act(2.0f, () -> { tr.capture(d + "/hud-09-final.png"); hudLog("H41 final, 16 controles"); hudDone = true; });
+            }
+
+            /**
+             * Roteiro de combate: postura de ombro, disparos com clarão e traçador, rajada com recuo, recuperação do
+             * recuo, corrida e giro pelo analógico. Cada passo registra o estado e grava capturas.
+             */
+            private void runCombatScript(CharacterTrainingScreen tr) {
+                if (hudTr == null) combatBuild(tr);
+                if (hudActs.isEmpty()) return;
+                if (hudDue < 0) hudDue = t + (Float) hudActs.peek()[0];
+                if (t >= hudDue) {
+                    Object[] a = hudActs.poll();
+                    ((Runnable) a[1]).run();
+                    if (!hudActs.isEmpty()) hudDue = t + (Float) hudActs.peek()[0];
+                }
+            }
+
+            private void combatBuild(CharacterTrainingScreen tr) {
+                hudTr = tr;
+                String d = dir;
+                act(1.0f, () -> { tr.smokePlace(0f, 10f, 0f); tr.smokeAimAtBot(); hudLog("C00 perto do bot (10 m), mirando no tronco, parado"); });
+                act(0.2f, () -> { tr.smokeHold(com.semlimites.hud.ButtonId.AIM, true); hudLog("C01 MIRAR: postura de ombro sobe"); });
+                act(0.8f, () -> { hudLog("C02 mirando (postura de ombro)"); tr.capture(d + "/combate-01-mirando.png"); });
+                act(0.2f, () -> { tr.smokeViewFrom(-1.4f, 1.55f, 9.2f, -0.2f, 1.45f, 14.5f); tr.smokeShot(); hudLog("C03 um tiro (clarao, tracador e impacto)"); });
+                act(0.02f, () -> { tr.capture(d + "/combate-02-tiro-clarao.png"); hudLog("C04 captura logo apos o tiro (vista lateral de inspecao)"); tr.smokeViewReset(); });
+                act(0.5f, () -> { tr.smokeHold(com.semlimites.hud.ButtonId.FIRE, true); hudLog("C05 ATIRAR preso: rajada com recuo"); });
+                act(0.25f, () -> hudLog("C06 rajada: recuo acumulado"));
+                act(0.25f, () -> { tr.capture(d + "/combate-03-rajada-recuo.png"); hudLog("C07 rajada (captura com recuo)"); });
+                act(0.3f, () -> { tr.smokeHold(com.semlimites.hud.ButtonId.FIRE, false); hudLog("C08 soltou ATIRAR"); });
+                act(0.3f, () -> hudLog("C09 recuo relaxando"));
+                act(1.0f, () -> { hudLog("C10 recuo voltou perto de zero"); tr.capture(d + "/combate-04-depois-recuo.png"); });
+                act(0.3f, () -> { tr.smokeHold(com.semlimites.hud.ButtonId.AIM, false); hudLog("C11 soltou MIRAR: postura desce"); });
+                act(0.6f, () -> { hudLog("C12 postura baixa"); tr.capture(d + "/combate-05-postura-baixa.png"); });
+                act(0.3f, () -> { tr.smokeSprint(true); tr.smokeJoystick(0f, 1f); hudLog("C13 CORRER + analogico para frente"); });
+                act(1.2f, () -> hudLog("C14 correndo (estado RUN esperado)"));
+                act(0.3f, () -> { tr.smokeJoystick(0f, 0.5f); hudLog("C15 analogico parcial, CORRER preso (RUN esperado)"); });
+                act(0.8f, () -> hudLog("C16 analogico parcial correndo"));
+                act(0.3f, () -> { tr.smokeSprint(false); tr.smokeJoystick(0f, 0f); hudLog("C17 soltou CORRER e o analogico"); });
+                act(0.3f, () -> { tr.smokeJoystick(-1f, 0f); hudLog("C18 analogico para a esquerda (gira e anda)"); });
+                act(0.5f, () -> hudLog("C19 girando para a esquerda"));
+                act(1.2f, () -> hudLog("C20 andando para a esquerda (sem strafe)"));
+                act(0.3f, () -> { tr.smokeJoystick(0f, 0f); hudLog("C21 parou"); });
+                act(0.3f, () -> { tr.smokeJoystick(0f, -1f); hudLog("C22 analogico para tras (gira e anda para frente)"); });
+                act(1.2f, () -> hudLog("C23 virado para tras, andando para frente"));
+                act(0.3f, () -> { tr.smokeJoystick(0f, 0f); tr.smokeAimAtBot(); hudLog("C24 de volta a mira"); });
+                act(0.5f, () -> { hudLog("C25 fim"); hudDone = true; });
             }
 
             /** Roteiro do HUD: toques reais pelo roteador do jogo, em ordem, com log e capturas. */
