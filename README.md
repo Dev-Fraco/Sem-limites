@@ -10,10 +10,10 @@ paredes, câmera que não atravessa paredes, hitboxes por região, bot que nunca
 
 | Área | Situação |
 |---|---|
-| Personagem (decisão 1) | **Pendente.** Vinish.dev bloqueado pelo proxy (403). Mannequin CC0 do Quaternius analisado visualmente e **reprovado** (sem rosto, cabelo, roupa e textura). Detalhes em `docs/personagem.md`. |
+| Personagem | **Gerado com Ara 3D Gen** (`assets/characters/sem-limites-operador/`): humano completo, 66 ossos Mixamo, dedos, `WeaponR`, rifle, clipes de rifle e locomoção. **Aprovado para integração técnica; não aprovado para distribuição comercial** até documentar a origem dos clipes de combate. Análise visual em `docs/personagem.md`. |
 | Importação | Pronta: `tools/character/glb_inspect.py` (estrutura) e `tools/character/preview/` (análise visual, com Chromium). Testada com GLB sintético e com os GLB do Khronos. |
-| Animações (decisão 3) | Fonte CC0 encontrada e verificada: Quaternius Universal Animation Library (46 clipes, walk/run/jump/crouch/pistola/hit). **Faltam**: deitar, queda própria, fuzil e troca de arma. Ver `docs/animacoes.md`. |
-| Retargeting | Mapa `DEF-*` → Mixamo para os 53 ossos da fonte (`tools/character/retarget/bone_map.py`), testado. Falta o personagem de destino. |
+| Animações | Clipes do Ara: parado, andar, correr, agachar, pular, reação, e rifle (mirar, tiro, recarga, andar mirando, strafe, correr, sprint). **Lacunas**: deitado em loop, agachar andando desarmado, troca de arma. Ver `docs/animacoes.md`. |
+| Integração libGDX | **Pendente.** O libGDX precisa de `gdx-gltf` (JitPack), que não é acessível nesta sessão. Contrato de dados (ossos, clipes) testado em Java. O bot ainda é a cápsula temporária. |
 | Hitboxes | Regiões por volume (cabeça, tronco, braços, pernas), decididas pelo raio. Layout ainda temporário; a cabeça começa em 1,52 m. Ver `core/.../combat/HitboxSet.java`. |
 | Câmera | Prevenção de clipping: raio do pivô até a câmera, folga de 0,25 m, aproximação imediata e retorno suave. Testada com paredes em várias distâncias. |
 | Movimento | Círculo contra caixas (desliza na parede, sem atravessar em passos grandes). Testado. |
@@ -42,13 +42,15 @@ No modo `training`, o jogo dá 4 tiros automáticos e imprime o placar (`SMOKE t
 
 ## APK
 
+Execução #5 da CI (commit `e46dbc6`): **sucesso**, com o artefato `sem-limites-debug-apk`. O artefato não pôde ser baixado daqui (o host de armazenamento do GitHub é bloqueado pelo proxy desta sessão); baixe em https://github.com/Dev-Fraco/Sem-limites/actions/runs/46342278591.
+
 O APK sai do GitHub Actions (`.github/workflows/android-apk.yml`), no artefato `sem-limites-debug-apk`.
 O primeiro run falhou ao instalar o SDK (a action `setup-android` tentava `sdkmanager tools`); a correção
 usa o SDK do runner. O módulo Android ainda não foi compilado com sucesso.
 
 ## Verificações feitas
 
-- `:core:test`: 42 testes JUnit (incluindo a suíte de 38 checagens da mira). Todos passam.
+- `:core:test`: 45 testes JUnit (incluindo a suíte de 38 checagens da mira, o contrato do rig e os clipes). Todos passam.
 - `python3 -m unittest discover -s tools/character/tests`: inspetor, mapa de ossos e fixture. Todos passam.
 - Desktop sob Xvfb: lobby e sala de treinamento abrem, desenham e fecham com código 0.
 - Tiro automático na sala: 4 de 4 acertos registrados como TORSO (ponto de mira a 1,5 m, sem cabeça por engano); bot continua vivo.

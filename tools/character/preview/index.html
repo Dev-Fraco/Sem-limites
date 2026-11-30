@@ -76,6 +76,19 @@ function animate() {
   renderer.render(scene, camera);
 }
 
+// Clipe externo (arquivo só com esqueleto + animação, como o exportador do Ara): aplicado ao modelo pelos
+// nomes dos ossos. Uso: &clip=<arquivo.glb>
+async function applyExternalClip(root, clipUrl) {
+  const g = await new Promise((res, rej) => new GLTFLoader().load(clipUrl, res, undefined, rej));
+  const clip = g.animations[0];
+  if (!clip) throw new Error('clipe sem animação: ' + clipUrl);
+  const mixer = new THREE.AnimationMixer(root);
+  mixer.clipAction(clip).play();
+  mixer.setTime(animTime);
+  window.__mixer = mixer;
+  return clip;
+}
+
 if (!modelUrl) {
   info.textContent = 'use ?m=<caminho do .glb>';
 } else {
@@ -103,6 +116,13 @@ if (!modelUrl) {
     }
     const { h, size } = frame(root);
     const anims = gltf.animations.map((a) => `${a.name || '(sem nome)'} ${a.duration.toFixed(2)}s`);
+    const clipUrl = params.get('clip');
+    if (clipUrl) {
+      applyExternalClip(root, clipUrl).then((c) => {
+        info.textContent += `\nclipe externo: ${c.name || clipUrl} (${c.duration.toFixed(2)} s) @ ${animTime}s`;
+        window.__previewReady = true;
+      }).catch((e) => { window.__previewError = String(e); info.textContent += '\nerro no clipe: ' + e; });
+    }
     if (animName) {
       const clip = gltf.animations.find((a) => a.name === animName);
       if (!clip) { info.textContent = 'clipe não encontrado: ' + animName; window.__previewError = 'no-clip'; return; }

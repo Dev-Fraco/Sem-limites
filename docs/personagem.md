@@ -1,24 +1,43 @@
-# Personagem: estado da avaliação
+# Personagem: SemLimites_Operador (Ara 3D Gen)
 
-## Decisão pendente
+## Decisão
 
-Nenhum personagem definitivo foi aprovado. O bot de treino continua sendo a cápsula temporária.
+- **Aprovado para integração técnica** (protótipo): humano completo, rig Mixamo com 66 ossos, 40 ossos de dedos, `WeaponR`, pose T, 38 materiais, 23 texturas, rifle na mão.
+- **Não aprovado para distribuição comercial ainda**: a origem dos clipes de combate (rifle, tiro, recarga, morte) não está documentada na licença do exportador. Ver `docs/licencas.md`.
+- Versão de malha candidata a Android: **não gerada ainda** com as texturas reduzidas. O `params.json` regenera a versão `medium` (~60 mil triângulos).
 
-## Candidatos avaliados
+## Fonte
 
-| Candidato | Acesso | Resultado |
-|---|---|---|
-| Vinish.dev – pacote de 12 soldados (https://vinish.dev/free-3d-models/soldiers) | **Bloqueado**: o proxy recusa o domínio (HTTP 403). Nada baixado. | Pendente. Precisa dos arquivos enviados manualmente (ver "Importação"). |
-| Akuyzer – Rigged Characters Sampler (itch.io) | `ENOTFOUND` | Não avaliado. |
-| theunseenvulga – Diesel e Tony (itch.io) | `ENOTFOUND` | Não avaliado. |
-| Quaternius – mannequin da Universal Animation Library (CC0) | Acessível (GitHub) | **Reprovado como personagem.** Rig e animações bons: 1,80 m, 53 ossos, 30 dedos, 46 animações, pose de caminhada natural. Mas: sem rosto, sem cabelo, sem roupa, **sem textura** (0 texturas), cores lisas. Vale como fonte de animações, não como personagem. |
-| Khronos CesiumMan e RiggedFigure (CC-BY 4.0) | Acessível (GitHub) | **Reprovados**: 1,14 m e 0,33 m, sem dedos, nomes de ossos COLLADA. Usados só para testar o inspetor. |
+- Ferramenta: `ara3d` 0.22.0 (npm, MIT), usada pela CLI (`npx ara3d export --params ...`). O site `ara3dgen.com` e o repositório `olatunde85/3d-gen` não estavam acessíveis nesta sessão, então a documentação foi lida no README do pacote npm, na saída da CLI e no schema (`ara3d schema character`).
+- Preset base: "The Soldier". Parâmetros de personalização em `SemLimites_Operador.params.json`.
+- Export original, sem alterações: `glb/`, `README.txt`, `LICENSE.txt`, `rig.json`, `params.json`, clipes em `clips/`. O ZIP completo (64 MB) não está no repositório; o `params.json` regenera tudo.
 
-## Importação (quando os arquivos chegarem)
+## Análise visual (pré-visualização com Chromium, `tools/character/preview/render.js`)
 
-1. Colocar o pacote em `assets/incoming/vinish/` (ou enviar pela conversa).
-2. `python3 tools/character/glb_inspect.py <arquivo.glb> --json relatorio.json` (ou `.gltf`). Precisa passar: humanoide completo, 10 dedos, no máximo 4 influências por vértice, pesos somando 1, altura ~1,8 m.
-3. `tools/character/preview/setup_vendor.sh` uma vez, depois `node tools/character/preview/render.js <modelo> <saida.png> front` (e `close-head`, `side`). A análise visual é obrigatória: o inspetor não julga aparência.
-4. Só depois de aprovado: registrar procedência e licença em `assets/third_party/<nome>/PROCEDENCIA.md` com o texto da licença.
+| Vista | Resultado |
+|---|---|
+| Frontal, T-pose | Humano completo. Colete tático com bolsos, calça de carga, botas de combate, luvas, cinto, cabelo curto, barba por fazer. Rifle na mão direita. |
+| Close da cabeça | Olhos, nariz, lábios e barba. Os óculos escuros escondem os olhos. Rosto ainda genérico, sem detalhe de pele fino. |
+| Clipe `rifle_idle` (low ready) | Carrega e toca. Duas mãos no rifle. Cano para frente e levemente para baixo, mas **não totalmente para baixo** como pedido. |
+| Clipe `rifle_aim` (lateral) | Rifle firmado com as duas mãos, coronha no ombro, cano para frente. Na vista frontal o cano fica escondido. |
 
-Critérios de aprovação visual: rosto, cabelo, roupa tática com materiais diferentes, texturas (PBR ou difusas, até 2048 px), proporção humana, sem cabeça exagerada.
+Pontos a corrigir antes do jogo: óculos (remover para identidade do rosto); postura de transporte com o cano mais baixo; texturas de 2048 px são pesadas para Android.
+
+## Medidas (inspetor `tools/character/glb_inspect.py`)
+
+- Altura 1,92 m (com rifle na caixa); 179.922 triângulos na versão `high`; 3,7 milhões de vértices.
+- 66 ossos (o `rig.json` diz 66; o documento de planejamento falava em 65).
+- Skinning: até 4 influências por vértice; 15 ossos sem peso (dedos finais e pontas, sem efeito visual relevante).
+- 40 ossos de dedos; `WeaponR` presente.
+- 23 texturas embutidas (de 64 a 2048 px).
+
+## Lacunas
+
+- Nenhum clipe de **deitado** (loop) e nenhum de **agachado andando desarmado**.
+- Clipes de rifle com origem não documentada (ver licença).
+- Sem troca/saque de arma.
+- Rosto ainda não personalizado com a identidade do SEM LIMITES (usa o preset base).
+
+## Integração no libGDX (pendente)
+
+Não foi integrado ao jogo ainda. O libGDX não lê GLB sem biblioteca: a escolha é `gdx-gltf` (JitPack, compatível com libGDX 1.9.11+). O JitPack não é acessível nesta sessão, então a integração não pode ser compilada aqui. O bot da sala de treinamento continua sendo a cápsula temporária. O contrato de dados (ossos, `WeaponR`, clipes existentes) já tem teste Java: `CharacterRigContractTest` e `AnimationClipsTest`.

@@ -1,24 +1,27 @@
-# Animações: o que a fonte CC0 cobre
+# Animações
 
-Fonte: Quaternius Universal Animation Library (CC0), `assets/third_party/quaternius-ual/`. Lista verificada no arquivo.
+Fonte atual: Ara 3D Gen (CLI `ara3d`), exportadas em `assets/characters/sem-limites-operador/clips/` (um GLB por clipe, só esqueleto + animação). Mapeamento de estados em `AnimationClips.java`.
 
-| Necessidade | Clipes disponíveis | Situação |
+## Cobertura por necessidade
+
+| Necessidade | Clipe no Ara | Situação |
 |---|---|---|
-| Parado | `Idle_Loop` | OK |
-| Andar | `Walk_Loop`, `Walk_Formal_Loop` | OK |
-| Correr | `Jog_Fwd_Loop`, `Sprint_Loop` | OK |
-| Pular | `Jump_Start`, `Jump_Loop`, `Jump_Land` | OK |
-| Cair (no ar) | `Jump_Loop` | Parcial: usado como queda; não há clipe de queda próprio |
-| Agachar | `Crouch_Idle_Loop`, `Crouch_Fwd_Loop` | OK |
-| Deitar / parado deitado / levantar | — | **Falta** |
-| Mira | `Pistol_Aim_Neutral`, `Pistol_Aim_Up`, `Pistol_Aim_Down` | Parcial: só pistola, sem fuzil |
-| Tiro | `Pistol_Shoot` | Parcial: só pistola |
-| Recarga | `Pistol_Reload` | Parcial: só pistola |
-| Trocar / sacar / guardar arma | — | **Falta** |
-| Reação a acerto | `Hit_Chest`, `Hit_Head` | OK |
-| Morte (futuro) | `Death01` | OK |
-| Strafe / andar de lado / ré | — | **Falta** |
+| Parado | `idle` | OK |
+| Andar | `walk` | OK |
+| Correr | `run` | OK |
+| Agachar (parado) | `crouch` | OK |
+| Agachar andando | `rifle_crouch_walk` (armado) | **Lacuna** desarmado |
+| Pular / no ar / aterrissar | `jump_start`, `jump_air`, `jump_land` | OK |
+| Queda | `fall` (uma vez) | Parcial: sem loop de queda |
+| Reação a acerto | `hit_front`, `hit_back`, `hit_left`, `hit_right` | OK |
+| Deitar | `lie_down` (uma vez) | **Lacuna**: sem deitado em loop |
+| Rifle parado (low ready) | `rifle_idle` | OK, cano mais alto que o pedido |
+| Mirar | `rifle_aim` | OK |
+| Tiro único / automático | `rifle_fire`, `rifle_fire_auto` | OK |
+| Recarga | `rifle_reload` | OK |
+| Andar mirando / para trás / strafe | `rifle_walk`, `rifle_walk_back`, `rifle_strafe_left/right` | OK |
+| Correr / sprint armado | `rifle_run`, `rifle_sprint` | OK |
+| Agachado mirando | `rifle_crouch_aim` | OK |
+| Trocar / sacar arma | — | **Lacuna** |
 
-Lacunas: deitar, queda, fuzil (mira, tiro, recarga, troca) e movimentos laterais. Para isso, é preciso outra fonte licenciada ou animação feita sob medida. Não vou usar animações sem procedência.
-
-As animações da pistola podem ser usadas para o fuzil de treino só se o braço for corrigido no rig; isso não está feito.
+Fonte anterior (Quaternius, CC0) foi descartada: o personagem novo usa só clipes do Ara. Ver `docs/licencas.md` para a procedência de cada conjunto.

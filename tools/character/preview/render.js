@@ -43,7 +43,8 @@ server.listen(0, '127.0.0.1', async () => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     const q = `m=/.staging/${encodeURIComponent(modelName)}&pose=${pose}` +
-      (anim ? `&anim=${encodeURIComponent(anim)}&t=${encodeURIComponent(time)}` : '');
+      (anim ? `&anim=${encodeURIComponent(anim)}&t=${encodeURIComponent(time)}` : '') +
+      (process.env.PREVIEW_EXTRA || '');
     await page.goto(`http://127.0.0.1:${port}/index.html?${q}`);
     await page.waitForFunction(() => window.__previewReady || window.__previewError, null, { timeout: 60000 });
     if (errors.length) console.error('erros na página:', errors.join('\n'));
