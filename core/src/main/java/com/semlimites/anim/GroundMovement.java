@@ -63,12 +63,29 @@ public final class GroundMovement {
      * @param runHeld     botão CORRER pressionado
      * @param canRun      postura permite correr (em pé, sem mirar, sem cura, sem disparo)
      * @param postureSpeedFactor fator de velocidade da postura (agachado 0,5; deitado 0,25)
-     * @param aiming      mira aberta (andar mirando)
+     * @param aiming      mira aberta: o corpo fica voltado para a câmera e só anda para frente
      */
     public void update(float dt, float jx, float jy, float camYawDeg, boolean runHeld, boolean canRun,
                        float postureSpeedFactor, boolean aiming) {
         float mag = Math.min(1f, (float) Math.sqrt(jx * jx + jy * jy));
         boolean moving = mag > DEAD_ZONE;
+        if (aiming) {
+            // mirando: o corpo fica voltado para a câmera e só anda para frente (no sentido da mira). Lateral e trás não
+            // andam: não há strafe nem marcha à ré, e o corpo não gira para o analógico enquanto mira.
+            desiredYawDeg = camYawDeg;
+            body.turnToward(dt, camYawDeg, turnDps);
+            alignDeg = Math.abs(BodyFacing.shortestDeltaDeg(body.yawDeg(), camYawDeg));
+            float forward = Math.max(0f, jy);
+            float align = alignFactor(alignDeg);
+            if (forward <= DEAD_ZONE || align <= 0f) {
+                kind = Kind.IDLE;
+                speedMs = 0f;
+                return;
+            }
+            kind = Kind.WALK;
+            speedMs = WALK_MS * forward * align * postureSpeedFactor * AIM_WALK_FACTOR;
+            return;
+        }
         if (moving) {
             // frente = yaw da câmera; direita = yaw - 90 (mesma convenção de rightFlat); trás = +180
             desiredYawDeg = camYawDeg + (float) Math.toDegrees(Math.atan2(-jx, jy));

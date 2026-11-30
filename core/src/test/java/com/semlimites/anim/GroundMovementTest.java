@@ -126,6 +126,19 @@ class GroundMovementTest {
     }
 
     @Test
+    void mirandoOCorpoFicaVoltadoParaACameraENaoAndaDeLado() {
+        GroundMovement g = new GroundMovement(90f);           // corpo virado para a direita da câmera
+        for (int i = 0; i < 120; i++) g.update(DT, 1f, 0f, 0f, false, true, 1f, true);   // analógico para a direita
+        assertYaw(0f, g.bodyYawDeg(), 1.5f, "ao mirar, o corpo volta a olhar para a câmera");
+        assertEquals(0f, g.speedMs(), 1e-6f, "lateral não anda mirando (sem strafe)");
+        for (int i = 0; i < 120; i++) g.update(DT, 0f, -1f, 0f, false, true, 1f, true);  // trás
+        assertEquals(0f, g.speedMs(), 1e-6f, "trás não anda mirando (sem marcha à ré)");
+        assertYaw(0f, g.bodyYawDeg(), 1.5f, "e não gira para o analógico");
+        g.update(DT, 0f, 1f, 0f, false, true, 1f, true);
+        assertTrue(g.speedMs() > 0f, "para frente anda, mais devagar");
+    }
+
+    @Test
     void naoHaSaidaLateralNemDeRe() {
         // a interface só tem velocidade para a frente: nenhum vetor lateral ou de costas é produzido
         GroundMovement g = new GroundMovement(0f);
