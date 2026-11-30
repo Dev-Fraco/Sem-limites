@@ -42,12 +42,15 @@ public final class CharacterCheckApp extends ApplicationAdapter {
     private float poseTime = 0f;
     private final StringBuilder log = new StringBuilder();
 
-    // pega de arma: capturas do rig com IK (frente, lado direito e costas)
-    private static final String[] HOLD_SHOTS = {"pega-parado-frente", "pega-parado-lado", "pega-parado-costas",
-            "pega-andando-costas", "pega-correndo-costas", "pega-pulo-lado", "pega-strafe-esquerda", "pega-strafe-direita"};
-    private static final String[] HOLD_CLIPS = {null, null, null, "walk", "run", "jump", "strafe_left", "strafe_right"};
-    private static final float[] HOLD_TIMES = {0.5f, 0.5f, 0.5f, 0.6f, 0.4f, 0.9f, 0.5f, 0.5f};
-    private static final int[] HOLD_CAM = {0, 1, 2, 2, 2, 1, 0, 0};
+    // pega de arma: 10 capturas reais do rig com IK (ver docs/integracao/pega-fuzil.md)
+    private static final String[] HOLD_SHOTS = {
+            "01-parado-costas", "02-parado-frente", "03-parado-esquerda", "04-parado-direita", "05-parado-45",
+            "06-andando-45", "07-correndo-costas", "08-strafe-esquerda-frente", "09-strafe-direita-frente", "10-pulo-direita",
+            "11-maos-close-frente"};
+    private static final String[] HOLD_CLIPS = {null, null, null, null, null, "walk", "run", "strafe_left", "strafe_right", "jump", null};
+    private static final float[] HOLD_TIMES = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.6f, 0.4f, 0.5f, 0.5f, 0.9f, 0.5f};
+    // 0 = frente, 1 = lado direito, 2 = costas, 3 = lado esquerdo, 4 = 45° (costas e direita)
+    private static final int[] HOLD_CAM = {2, 0, 3, 1, 4, 4, 2, 0, 0, 1, 5};
     private CharacterRig holdRig;
     private SceneManager holdSm;
     private int holdIndex;
@@ -167,9 +170,12 @@ public final class CharacterCheckApp extends ApplicationAdapter {
         switch (view) {
             case 0: cam.position.set(0f, 1.2f, 3.0f); break;
             case 1: cam.position.set(-3.0f, 1.2f, 0f); break;
+            case 3: cam.position.set(3.0f, 1.2f, 0f); break;
+            case 4: cam.position.set(-2.12f, 1.3f, -2.12f); break;
+            case 5: cam.position.set(-0.45f, 1.3f, 0.95f); break;   // close nas mãos, de frente e pela direita
             default: cam.position.set(0f, 1.2f, -3.0f); break;
         }
-        cam.lookAt(0f, 1.0f, 0f);
+        cam.lookAt(view == 5 ? -0.12f : 0f, view == 5 ? 1.2f : 1.0f, view == 5 ? 0.2f : 0f);
         cam.up.set(0f, 1f, 0f);
         cam.update();
     }

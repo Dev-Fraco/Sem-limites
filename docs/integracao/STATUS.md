@@ -46,8 +46,10 @@ nominal do clipe); parado após soltar o analógico (estado IDLE_REST imediato).
 
 ## Pendente (não feito)
 
-- **Rifle em low ready por IK**: a postura de transporte atual é o rifle pendurado na mão direita (sem IK). Falta a
-  pose RIFLE_LOW_READY, que exige medir a geometria do rifle no WeaponR.
+- **Rifle em low ready por IK**: implementado (IK de dois ossos nos dois braços, pega ancorada ao ombro, dedos
+  procedurais). Limites e medições em `docs/integracao/pega-fuzil.md`. Pendências reais: inclinação do cano ~23° pelo
+  alcance do braço esquerdo; deformação de ombro e tronco pelos pesos do modelo.
+- **Câmera**: problemas de controle registrados para a próxima etapa (não alterados nesta etapa).
 - **Idle com animação**: não há clipe aprovado de parado. Por isso o estado usa pose estática.
 - **Reação a impacto**: o clipe `hit` tem origem não documentada. O bot mostra só o feedback de dano (texto).
 - **Android**: APK ainda não testado num aparelho. O CI compila; o desempenho no celular não foi medido.

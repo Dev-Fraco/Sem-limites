@@ -64,9 +64,22 @@ public final class CharacterRig {
         public float rightWantM, rightGotM, leftWantM, leftGotM;
     }
     private final HoldReport report = new HoldReport();
-    /** Polos do cotovelo (direção para onde ele dobra): para fora e para trás, com a pose de repouso. */
-    private static final Vector3 RIGHT_POLE = new Vector3(-0.3f, -1f, -0.5f);
-    private static final Vector3 LEFT_POLE = new Vector3(0.3f, -1f, -0.5f);
+    /**
+     * Polos do cotovelo: direção para onde o cotovelo dobra. Escolhidos por geometria (ver a análise em
+     * docs/integracao/pega-fuzil.md): o cotovelo fica para fora do tronco. O polo antigo (0,3; -1; -0,5) colocava o
+     * cotovelo esquerdo dentro do tronco, em x = 0,17 m; a meia-largura do tronco é 0,19 m.
+     */
+    private static final Vector3 RIGHT_POLE = new Vector3(-0.3f, -0.9f, -0.4f);
+    private static final Vector3 LEFT_POLE = new Vector3(1.0f, -0.5f, -0.2f);
+
+    /** Dedos: polegar, indicador, médio, anelar, mindinho. Fração da curvatura em MCP, PIP e DIP. */
+    private static final String[] FINGERS = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
+    private static final float[] JOINT_SHARE = {0.9f, 1.0f, 0.7f};
+    private static final float PROBE_DEG = 25f;
+    /** Eixo de curvatura de cada dedo (no referencial local do osso), por lado. Descoberto em setHold. */
+    private final Vector3[][] fingerAxis = new Vector3[2][5];
+    private final float[][] fingerSign = new float[2][5];
+    private boolean fingersOn = true;
 
     /** Cria a instância a partir do cache. Não carrega nada do disco. */
     public CharacterRig(CharacterAssets assets) {
@@ -87,6 +100,11 @@ public final class CharacterRig {
             restS[i] = new Vector3(); snapS[i] = new Vector3(); tmpS[i] = new Vector3();
         }
         inst.calculateTransforms();
+        bindLen = new float[n][3];
+        for (int i = 0; i < n; i++) {
+            float[] v = nodes.get(i).globalTransform.val;
+            for (int c = 0; c < 3; c++) bindLen[i][c] = (float) Math.sqrt(v[c * 4] * v[c * 4] + v[c * 4 + 1] * v[c * 4 + 1] + v[c * 4 + 2] * v[c * 4 + 2]);
+        }
         captureRest();
         applyRestArms();
         writeNodes(restT, restR, restS);
@@ -153,7 +171,9 @@ public final class CharacterRig {
         if (changed) {
             beginBlend();
             Animation a = assets.clip(name);
-            desc = controller.animate(a.id, -1, speed, null, transitionS);
+            // a transição entre clipes é feita pela mistura deste rig (BLEND_S, com instantâneo da pose anterior).
+            // O controlador não mistura por conta própria: evita dupla mistura e que ele leia a pose que escrevemos.
+            desc = controller.animate(a.id, -1, speed, null, 0f);
             clipName = name;
             mode = Mode.CLIP;
         }
@@ -170,12 +190,9 @@ public final class CharacterRig {
     }
 
     private void beginBlend() {
-        // captura a pose atualmente aplicada nos ossos
+        // captura a pose atualmente aplicada nos ossos (pela matriz local, como em copyNodesTo)
         for (int i = 0; i < n; i++) {
-            Node node = nodes.get(i);
-            snapT[i].set(node.translation);
-            snapR[i].set(node.rotation);
-            snapS[i].set(node.scale);
+            decompose(nodes.get(i), snapT[i], snapR[i], snapS[i]);
         }
         blendLeft = BLEND_S;
         hasSnapshot = true;
@@ -190,13 +207,14 @@ public final class CharacterRig {
             copyFrom(restT, restR, restS, tmpT, tmpR, tmpS);
         }
         if (hasSnapshot && blendLeft > 0f) {
-            blendLeft = Math.max(0f, blendLeft - dt);
+            // peso calculado antes de avançar o tempo: o primeiro quadro da mistura começa em zero (sem degrau de pose)
             float w = 1f - blendLeft / BLEND_S;
+            blendLeft = Math.max(0f, blendLeft - dt);
             w = w * w * (3f - 2f * w);                      // suavização
             for (int i = 0; i < n; i++) {
                 snapT[i].lerp(tmpT[i], w);
                 tmpT[i].set(snapT[i]);
-                snapR[i].slerp(tmpR[i], w);
+                snapR[i].slerp(tmpR[i], w).nor();   // slerp pode devolver norma < 1 para ângulos pequenos
                 tmpR[i].set(snapR[i]);
                 snapS[i].lerp(tmpS[i], w);
                 tmpS[i].set(snapS[i]);
@@ -223,9 +241,127 @@ public final class CharacterRig {
             }
         }
         this.hold = pose;
+        if (pose != null) probeFingers();
     }
 
     public HoldPose hold() { return hold; }
+
+    /** Comprimento das colunas de cada matriz global no bind (referência para medir escala). */
+    private float[][] bindLen;
+
+    /** Maior desvio, em qualquer osso, das colunas da matriz global em relação ao bind (0 = escala preservada). */
+    public float maxScaleDeviation() {
+        float worst = 0f;
+        for (int i = 0; i < n; i++) {
+            float[] v = nodes.get(i).globalTransform.val;
+            for (int c = 0; c < 3; c++) {
+                float len = (float) Math.sqrt(v[c * 4] * v[c * 4] + v[c * 4 + 1] * v[c * 4 + 1] + v[c * 4 + 2] * v[c * 4 + 2]);
+                worst = Math.max(worst, Math.abs(len - bindLen[i][c]));
+            }
+        }
+        return worst;
+    }
+
+    /** Diagnóstico: nome e desvio do osso com maior variação de escala em relação ao bind. */
+    public String worstScaleBone() {
+        String name = "-";
+        float worst = 0f;
+        for (int i = 0; i < n; i++) {
+            float[] v = nodes.get(i).globalTransform.val;
+            for (int c = 0; c < 3; c++) {
+                float len = (float) Math.sqrt(v[c * 4] * v[c * 4] + v[c * 4 + 1] * v[c * 4 + 1] + v[c * 4 + 2] * v[c * 4 + 2]);
+                float dev = Math.abs(len - bindLen[i][c]);
+                if (dev > worst) {
+                    worst = dev;
+                    StringBuilder chain = new StringBuilder();
+                    for (Node q = nodes.get(i); q != null; q = q.getParent()) {
+                        Vector3 ls = new Vector3();
+                        q.localTransform.getScale(ls);
+                        chain.append(q.id).append("[local ").append(String.format("%.3f,%.3f,%.3f", ls.x, ls.y, ls.z)).append(" scale ").append(String.format("%.3f,%.3f,%.3f", q.scale.x, q.scale.y, q.scale.z)).append("] ");
+                    }
+                    name = chain.toString();
+                }
+            }
+        }
+        return name;
+    }
+
+    /** Distância, em metros, da ponta do indicador até o centro da palma (média das articulações de base). */
+    public float fingerTipToPalmM(String side) {
+        Vector3 palm = new Vector3();
+        int count = 0;
+        for (String f : new String[]{"Index", "Middle", "Ring", "Pinky"}) {
+            Node mcp = inst.getNode(side + "Hand" + f + "1");
+            if (mcp != null) { palm.add(mcp.globalTransform.getTranslation(new Vector3())); count++; }
+        }
+        Node tip = inst.getNode(side + "HandIndex4");
+        if (count == 0 || tip == null) return Float.NaN;
+        palm.scl(1f / count);
+        return tip.globalTransform.getTranslation(new Vector3()).dst(palm);
+    }
+
+    /** Liga ou desliga a pegada dos dedos (diagnóstico: compara a mão com e sem curvatura). */
+    public void setFingersOn(boolean on) { this.fingersOn = on; }
+
+    /**
+     * Descobre, para cada dedo, em que eixo e sentido ele se curva em direção à palma. Testa X e Z, nos dois sentidos,
+     * e escolhe o que aproxima a ponta da palma. Assim o sentido vem do próprio esqueleto, não de uma convenção.
+     */
+    private void probeFingers() {
+        for (int s = 0; s < 2; s++) {
+            String side = s == 0 ? "Right" : "Left";
+            Vector3 palm = new Vector3();
+            int mcpCount = 0;
+            for (String f : new String[]{"Index", "Middle", "Ring", "Pinky"}) {
+                Node mcp = inst.getNode(side + "Hand" + f + "1");
+                if (mcp != null) { palm.add(mcp.globalTransform.getTranslation(new Vector3())); mcpCount++; }
+            }
+            if (mcpCount == 0) continue;
+            palm.scl(1f / mcpCount);
+            for (int f = 0; f < FINGERS.length; f++) {
+                Node base = inst.getNode(side + "Hand" + FINGERS[f] + "1");
+                Node tip = inst.getNode(side + "Hand" + FINGERS[f] + "4");
+                if (base == null || tip == null) continue;
+                int bi = nodes.indexOf(base, true);
+                Quaternion saved = new Quaternion(base.rotation);
+                Vector3 bestAxis = new Vector3(1, 0, 0);
+                float bestSign = 1f, bestDist = Float.MAX_VALUE;
+                for (Vector3 axis : new Vector3[]{new Vector3(1, 0, 0), new Vector3(0, 0, 1)}) {
+                    for (float sign : new float[]{1f, -1f}) {
+                        base.rotation.set(restR[bi]).mul(new Quaternion(axis, sign * PROBE_DEG)).nor();
+                        base.localTransform.set(base.translation, base.rotation, base.scale);
+                        inst.calculateTransforms();
+                        float d = tip.globalTransform.getTranslation(new Vector3()).dst(palm);
+                        if (d < bestDist) { bestDist = d; bestAxis = axis; bestSign = sign; }
+                    }
+                }
+                fingerAxis[s][f] = bestAxis;
+                fingerSign[s][f] = bestSign;
+                base.rotation.set(saved);
+                base.localTransform.set(base.translation, base.rotation, base.scale);
+            }
+        }
+        inst.calculateTransforms();
+    }
+
+    /** Curva os dedos sobre a arma, a partir da pose de repouso dos dedos (sem acumular entre quadros). */
+    private void applyFingers(HoldPose pose) {
+        for (int s = 0; s < 2; s++) {
+            String side = s == 0 ? "Right" : "Left";
+            float[] curl = s == 0 ? pose.rightCurlDeg : pose.leftCurlDeg;
+            for (int f = 0; f < FINGERS.length; f++) {
+                if (fingerAxis[s][f] == null) continue;   // dedo ausente no rig: sem curvatura
+                for (int j = 0; j < 3; j++) {
+                    Node bone = inst.getNode(side + "Hand" + FINGERS[f] + (j + 1));
+                    if (bone == null) continue;
+                    int bi = nodes.indexOf(bone, true);
+                    float deg = fingersOn ? curl[f] * JOINT_SHARE[j] * fingerSign[s][f] : 0f;
+                    bone.rotation.set(restR[bi]).mul(new Quaternion(fingerAxis[s][f], deg)).nor();
+                    bone.localTransform.set(bone.translation, bone.rotation, bone.scale);
+                }
+            }
+        }
+    }
 
     /**
      * IK da pega: a empunhadura direita vem da arma (o punho segura a empunhadura), a dianteira fica na mão
@@ -239,11 +375,14 @@ public final class CharacterRig {
         // mão direita: a arma está presa ao socket, então a mão = arma * inversa(socket na mão)
         Matrix4 rightHand = new Matrix4(weapon).mul(new Matrix4(socket.localTransform).inv());
         solveArm("Right", rightHand.getTranslation(new Vector3()), RIGHT_POLE,
-                rightHand.getRotation(new Quaternion()), null);
+                rightHand.getRotation(new Quaternion()), null, null);
         // mão esquerda: segura a empunhadura dianteira, com os dedos ao longo do cano
         Vector3 foreGrip = hold.foreGripLocal(new Vector3()).mul(weapon);
         Vector3 barrel = new Vector3(hold.barrelLocal).rot(weapon).nor();
-        solveArm("Left", foreGrip, LEFT_POLE, null, barrel);
+        // torção da mão esquerda: o eixo "para cima" da arma (no modelo), não a torção herdada do clipe
+        Vector3 weaponUp = new Vector3(hold.upLocal).rot(weapon).nor();
+        solveArm("Left", foreGrip, LEFT_POLE, null, barrel, weaponUp);
+        applyFingers(hold);
         inst.calculateTransforms();
     }
 
@@ -252,7 +391,8 @@ public final class CharacterRig {
      * Se {@code handRot} não for nulo, a mão recebe essa orientação; senão, o eixo da mão (dedos) aponta para
      * {@code fingerDir}.
      */
-    private void solveArm(String side, Vector3 target, Vector3 pole, Quaternion handRot, Vector3 fingerDir) {
+    private void solveArm(String side, Vector3 target, Vector3 pole, Quaternion handRot, Vector3 fingerDir,
+                          Vector3 handUp) {
         Node upper = inst.getNode(side + "Arm");
         Node fore = inst.getNode(side + "ForeArm");
         Node hand = inst.getNode(side + "Hand");
@@ -269,6 +409,9 @@ public final class CharacterRig {
                 new Vector3(elbow0).sub(shoulder).nor(), new Vector3(elbow).sub(shoulder).nor());
         setGlobalRotation(upper, new Quaternion(dU).mul(upper.globalTransform.getRotation(new Quaternion())));
         inst.calculateTransforms();
+        // torção do braço superior: fixada pelo polo, para não herdar a torção do clipe ao trocar de animação
+        alignRoll(upper, new Vector3(elbow).sub(shoulder), pole);
+        inst.calculateTransforms();
 
         // 2) antebraço: gira para o punho ir até 'reach' (o cotovelo já está em 'elbow')
         Vector3 e1 = fore.globalTransform.getTranslation(new Vector3());
@@ -276,6 +419,9 @@ public final class CharacterRig {
         Quaternion dF = rotationBetween(
                 new Vector3(h1).sub(e1).nor(), new Vector3(reach).sub(e1).nor());
         setGlobalRotation(fore, new Quaternion(dF).mul(fore.globalTransform.getRotation(new Quaternion())));
+        inst.calculateTransforms();
+        // torção do antebraço: mesma referência do polo
+        alignRoll(fore, new Vector3(reach).sub(elbow), pole);
         inst.calculateTransforms();
 
         // 3) mão
@@ -285,6 +431,10 @@ public final class CharacterRig {
             Vector3 fingersNow = new Vector3(0f, 1f, 0f).rot(hand.globalTransform).nor();
             Quaternion dH = rotationBetween(fingersNow, fingerDir);
             setGlobalRotation(hand, new Quaternion(dH).mul(hand.globalTransform.getRotation(new Quaternion())));
+            if (handUp != null) {
+                inst.calculateTransforms();   // alignRoll lê a orientação global: precisa estar atualizada
+                alignRoll(hand, fingerDir, handUp);   // torção da mão pela arma
+            }
         }
         inst.calculateTransforms();
 
@@ -312,8 +462,48 @@ public final class CharacterRig {
         return Math.max(-1f, Math.min(1f, v));
     }
 
+    /**
+     * Diagnóstico: grava as matrizes globais (modelo, 16 valores em ordem de coluna) de todos os ossos no arquivo.
+     * Usado para medir deformação de malha fora do libGDX, aplicando a skinning com os pesos reais do GLB.
+     */
+    public void dumpGlobals(java.io.File file) throws java.io.IOException {
+        StringBuilder sb = new StringBuilder("{\n");
+        for (int i = 0; i < n; i++) {
+            Node node = nodes.get(i);
+            if (i > 0) sb.append(",\n");
+            sb.append('"').append(node.id).append("\": [");
+            float[] v = node.globalTransform.val;
+            for (int k = 0; k < 16; k++) {
+                if (k > 0) sb.append(',');
+                sb.append(v[k]);
+            }
+            sb.append(']');
+        }
+        sb.append("\n}\n");
+        java.nio.file.Files.write(file.toPath(), sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     /** Última medida do IK (valores válidos depois de um quadro com pega). */
     public HoldReport holdReport() { return report; }
+
+    /**
+     * Fixa a torção do osso em torno da sua própria direção: o eixo X local fica apontando para o lado do polo
+     * (componente do polo perpendicular à direção do osso). Sem isso, a torção do osso segue o clipe, e ao trocar de
+     * animação a torção salta de uma vez.
+     */
+    private static void alignRoll(Node node, Vector3 boneDir, Vector3 pole) {
+        Vector3 dir = new Vector3(boneDir).nor();
+        Quaternion gq = node.globalTransform.getRotation(new Quaternion());
+        Vector3 xNow = new Vector3(1f, 0f, 0f).mul(gq);
+        Vector3 xProj = new Vector3(xNow).mulAdd(dir, -xNow.dot(dir));
+        Vector3 refProj = new Vector3(pole).mulAdd(dir, -pole.dot(dir));
+        if (xProj.len2() < 1e-8f || refProj.len2() < 1e-8f) return;   // sem referência estável: mantém
+        xProj.nor();
+        refProj.nor();
+        float angle = (float) Math.atan2(new Vector3(xProj).crs(refProj).dot(dir), xProj.dot(refProj));
+        Quaternion twist = new Quaternion(dir, (float) Math.toDegrees(angle));
+        setGlobalRotation(node, new Quaternion(twist).mul(gq));
+    }
 
     /**
      * Rotação mínima que leva {@code from} a {@code to} (ambos unitários). Trata o caso em que são quase opostos:
@@ -344,13 +534,26 @@ public final class CharacterRig {
         node.localTransform.set(node.translation, node.rotation, node.scale);
     }
 
+    /**
+     * Lê a pose atualmente aplicada de cada nó. Usa a matriz local (não a TRS): o AnimationController grava o clipe
+     * na matriz local dos ossos animados, e a TRS desses nós pode estar desatualizada.
+     */
     private void copyNodesTo(Vector3[] t, Quaternion[] r, Vector3[] s) {
         for (int i = 0; i < n; i++) {
-            Node node = nodes.get(i);
-            t[i].set(node.translation);
-            r[i].set(node.rotation);
-            s[i].set(node.scale);
+            decompose(nodes.get(i), t[i], r[i], s[i]);
         }
+    }
+
+    /**
+     * Pose de um nó a partir da matriz local: translação e rotação (normalizadas). A escala vem do próprio nó, não da
+     * matriz: nenhum clipe aprovado anima escala, e a matriz do controlador pode trazer escala espúria (não uniforme)
+     * de quaternions não normalizados na interpolação.
+     */
+    private static void decompose(Node node, Vector3 t, Quaternion r, Vector3 s) {
+        node.localTransform.getTranslation(t);
+        node.localTransform.getRotation(r, true);
+        r.nor();   // matriz levemente não ortonormal dá quaternion de norma != 1: escala espúria ao remontar a matriz
+        s.set(node.scale);
     }
 
     private static void copyFrom(Vector3[] t0, Quaternion[] r0, Vector3[] s0, Vector3[] t, Quaternion[] r, Vector3[] s) {
@@ -361,12 +564,18 @@ public final class CharacterRig {
         }
     }
 
+    /**
+     * Grava a pose (translação, rotação, escala) nos nós e sincroniza a matriz local em cache. Sem essa sincronia, um
+     * osso animado (o AnimationController marca o nó como animado) ignoraria esta pose e usaria a do clipe: a mistura
+     * de transição não teria efeito nesses ossos e a pose saltaria ao trocar de clipe.
+     */
     private void writeNodes(Vector3[] t, Quaternion[] r, Vector3[] s) {
         for (int i = 0; i < n; i++) {
             Node node = nodes.get(i);
             node.translation.set(t[i]);
             node.rotation.set(r[i]);
             node.scale.set(s[i]);
+            node.localTransform.set(node.translation, node.rotation, node.scale);
         }
     }
 

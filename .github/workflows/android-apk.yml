@@ -85,11 +85,29 @@ jobs:
 
       - name: Verificações do personagem (libGDX + gdx-gltf)
         shell: bash -eo pipefail {0}
+        env:
+          SEMLIMITES_POSE_DIR: ${{ github.workspace }}/pega-metricas/poses
         run: xvfb-run -a -s "-screen 0 1000x800x24" ./gradlew :character:run --no-daemon --stacktrace --args="$GITHUB_WORKSPACE/character-captures" 2>&1 | tee character.log
 
       - name: Resumo das verificações
         if: always()
         run: grep -E "^CHECK" character.log || true
+
+      # Deformação de malha medida fora do libGDX: skinning com os pesos do GLB e as matrizes exportadas pelo rig.
+      - name: Deformação da pega (skinning, mãos e ombros)
+        if: always()
+        shell: bash -eo pipefail {0}
+        run: |
+          mkdir -p pega-metricas
+          python3 tools/character/skin_deform_check.py assets/characters/sem-limites-operador/v2/medium_1024.glb pega-metricas/poses 2>&1 | tee pega-metricas/relatorio-deformacao.txt
+
+      - name: Publicar métricas da pega
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pega-metricas
+          path: pega-metricas/
+          if-no-files-found: warn
 
       - name: Roteiro da sala de treinamento (libGDX, Xvfb)
         shell: bash -eo pipefail {0}

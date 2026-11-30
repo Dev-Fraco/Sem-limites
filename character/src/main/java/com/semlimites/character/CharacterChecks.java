@@ -10,6 +10,7 @@ import com.badlogic.gdx.graphics.g3d.model.Node;
 import com.badlogic.gdx.graphics.Mesh;
 import com.badlogic.gdx.graphics.g3d.model.Animation;
 import com.badlogic.gdx.graphics.g3d.model.NodeAnimation;
+import com.badlogic.gdx.math.Quaternion;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Array;
 import com.semlimites.ik.TwoBoneIK;
@@ -212,44 +213,169 @@ public final class CharacterChecks {
         checkHold();
     }
 
+    /** Elipse do tronco (meia-largura 0,19 m em X, meia-profundidade 0,13 m em Z). Valor < 1 = dentro do tronco. */
+    static float torsoEllipse(Vector3 p, Vector3 center) {
+        float a = (p.x - center.x) / 0.19f, b = (p.z - center.z) / 0.13f;
+        return a * a + b * b;
+    }
+
+    /** Menor valor da elipse ao longo do segmento a→b (amostrado). */
+    static float segmentMinEllipse(Vector3 a, Vector3 b, Vector3 center) {
+        float min = Float.MAX_VALUE;
+        Vector3 p = new Vector3();
+        for (int k = 0; k <= 10; k++) {
+            float t = k / 10f;
+            p.set(a).lerp(b, t);
+            min = Math.min(min, torsoEllipse(p, center));
+        }
+        return min;
+    }
+
+    static float angleDeg(Vector3 a, Vector3 b) {
+        float d = Math.max(-1f, Math.min(1f, new Vector3(a).nor().dot(new Vector3(b).nor())));
+        return (float) Math.toDegrees(Math.acos(d));
+    }
+
+    static float angleDeg(Quaternion a, Quaternion b) {
+        float d = Math.min(1f, Math.abs(a.dot(b)));
+        return (float) Math.toDegrees(2.0 * Math.acos(d));
+    }
+
     /**
-     * Pega de arma (IK): as mãos ficam nos pontos da arma em todos os clipes e nas transições entre eles, e os
-     * cotovelos ficam dentro dos limites. Usa o mesmo {@link CharacterRig} do jogo.
+     * Pega de arma (IK), em todos os clipes e nas transições, com as seguintes medidas por quadro:
+     * - erro do punho até o alvo (limite 1 cm);
+     * - ângulo do cotovelo dentro dos limites do solver;
+     * - cotovelo e braço superior/antebraço fora do tronco (elipse do tronco >= 1);
+     * - cotovelo que não inverte de lado em relação ao polo;
+     * - saltos de pose: mudança do cotovelo e dos ossos do braço entre quadros consecutivos;
+     * - escala dos ossos (todas as matrizes globais com colunas de comprimento 1);
+     * - efeito da pegada dos dedos (ponta do indicador se aproxima da palma).
      */
     private void checkHold() {
         try {
+            String dumpRoot = System.getenv("SEMLIMITES_POSE_DIR");
+            if (dumpRoot != null) {
+                // referência para medir deformação: repouso dos braços SEM a pega (mesmo rig, sem IK)
+                CharacterRig semPega = new CharacterRig(CharacterAssets.get());
+                semPega.setRest();
+                semPega.update(0f, true);
+                new java.io.File(dumpRoot).mkdirs();
+                semPega.dumpGlobals(new java.io.File(dumpRoot, "pose-sem-pega.json"));
+            }
             CharacterRig rig = new CharacterRig(CharacterAssets.get());
             rig.setHold(HoldPose.rifleLowReady());
-            String[] seq = {null, "walk", "run", "jump", "strafe_left", "strafe_right"};
-            float[] secs = {1.0f, 1.0f, 1.0f, 3.0f, 1.0f, 1.0f};
+            Vector3 polR = new Vector3(-0.3f, -0.9f, -0.4f), polL = new Vector3(1.0f, -0.5f, -0.2f);
+            String[] seq = {null, "walk", "run", null, "jump", "strafe_left", "strafe_right"};
+            float[] secs = {1.0f, 1.0f, 1.0f, 1.0f, 2.8f, 1.0f, 1.0f};
+            String[] arms = {"RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand"};
             float worstHand = 0f, minElbow = 180f, maxElbow = 0f;
-            int samples = 0;
+            float minEllElbow = Float.MAX_VALUE, minEllArm = Float.MAX_VALUE;
+            String minEllArmWhere = "-";
+            float maxElbowStep = 0f, maxRotStep = 0f, maxScaleDev = 0f;
+            int poleFlips = 0, samples = 0;
+            Vector3 prevDirR = null, prevDirL = null;
+            Quaternion[] prevRot = new Quaternion[arms.length];
+            String rotWorst = "-", segWorst = "-", scaleWorst = "-";
+            float segWorstVal = Float.MAX_VALUE;
+            Vector3 shR = new Vector3(), shL = new Vector3(), elR = new Vector3(), elL = new Vector3(), haR = new Vector3(), haL = new Vector3();
             for (int i = 0; i < seq.length; i++) {
                 if (seq[i] == null) rig.setRest();
                 else rig.playClip(seq[i], 1f, 0.2f);   // a transição do clipe anterior acontece aqui
                 int steps = Math.round(secs[i] * 60f);
-                float worstHere = 0f, elbowHere = 0f;
+                float worstHere = 0f, worstR = 0f, worstL = 0f;
                 for (int s = 0; s < steps; s++) {
                     rig.update(1f / 60f, !"jump".equals(seq[i]));
+                    samples++;
                     CharacterRig.HoldReport r = rig.holdReport();
                     worstHere = Math.max(worstHere, Math.max(r.rightErrM, r.leftErrM));
+                    worstR = Math.max(worstR, r.rightErrM);
+                    worstL = Math.max(worstL, r.leftErrM);
                     worstHand = Math.max(worstHand, Math.max(r.rightErrM, r.leftErrM));
                     minElbow = Math.min(minElbow, Math.min(r.rightElbowDeg, r.leftElbowDeg));
                     maxElbow = Math.max(maxElbow, Math.max(r.rightElbowDeg, r.leftElbowDeg));
-                    elbowHere = Math.max(elbowHere, Math.max(r.rightElbowDeg, r.leftElbowDeg));
-                    samples++;
+
+                    shR.set(rig.node("RightArm").globalTransform.getTranslation(new Vector3()));
+                    elR.set(rig.node("RightForeArm").globalTransform.getTranslation(new Vector3()));
+                    haR.set(rig.node("RightHand").globalTransform.getTranslation(new Vector3()));
+                    shL.set(rig.node("LeftArm").globalTransform.getTranslation(new Vector3()));
+                    elL.set(rig.node("LeftForeArm").globalTransform.getTranslation(new Vector3()));
+                    haL.set(rig.node("LeftHand").globalTransform.getTranslation(new Vector3()));
+                    Vector3 spine = rig.node("Spine2").globalTransform.getTranslation(new Vector3());
+                    minEllElbow = Math.min(minEllElbow, Math.min(torsoEllipse(elR, spine), torsoEllipse(elL, spine)));
+                    float e1 = Math.min(segmentMinEllipse(shR, elR, spine), segmentMinEllipse(elR, haR, spine));
+                    float e2 = Math.min(segmentMinEllipse(shL, elL, spine), segmentMinEllipse(elL, haL, spine));
+                    if (Math.min(e1, e2) < minEllArm) {
+                        minEllArmWhere = (seq[i] == null ? "repouso" : seq[i]) + " quadro " + s + (e1 < e2 ? " direito" : " esquerdo");
+                    }
+                    minEllArm = Math.min(minEllArm, Math.min(e1, e2));
+
+                    // lado do cotovelo em relação ao polo: componente perpendicular ao braço deve apontar para o polo
+                    Vector3 dirR = new Vector3(elR).sub(shR), dirL = new Vector3(elL).sub(shL);
+                    Vector3 ax = new Vector3(haR).sub(shR).nor();
+                    Vector3 perpR = new Vector3(dirR).mulAdd(ax, -dirR.dot(ax));
+                    Vector3 axL = new Vector3(haL).sub(shL).nor();
+                    Vector3 perpL = new Vector3(dirL).mulAdd(axL, -dirL.dot(axL));
+                    if (perpR.dot(polR) <= 0f || perpL.dot(polL) <= 0f) poleFlips++;
+
+                    if (prevDirR != null) {
+                        maxElbowStep = Math.max(maxElbowStep, Math.max(angleDeg(prevDirR, dirR), angleDeg(prevDirL, dirL)));
+                    }
+                    prevDirR = dirR;
+                    prevDirL = dirL;
+                    for (int a = 0; a < arms.length; a++) {
+                        Quaternion q = rig.node(arms[a]).rotation.cpy();
+                        if (prevRot[a] != null) {
+                            float st = angleDeg(prevRot[a], q);
+                            if (st > maxRotStep) rotWorst = (seq[i] == null ? "repouso" : seq[i]) + " " + arms[a] + " quadro " + s;
+                            maxRotStep = Math.max(maxRotStep, st);
+                        }
+                        prevRot[a] = q;
+                    }
+                    float dev = rig.maxScaleDeviation();
+                    if (dev > maxScaleDev) scaleWorst = (seq[i] == null ? "repouso" : seq[i]) + " " + rig.worstScaleBone();
+                    maxScaleDev = Math.max(maxScaleDev, dev);
                 }
                 CharacterRig.HoldReport last = rig.holdReport();
-                System.out.println(String.format("HOLD clipe=%s erro_max_punho=%.4f m cotovelo_max=%.1f graus "
-                                + "ombro_direito: alvo=%.3f m alcançado=%.3f m (limite %.3f)",
-                        seq[i] == null ? "repouso" : seq[i], worstHere, elbowHere,
-                        last.rightWantM, last.rightGotM, 0.2789f + 0.2852f));
+                String dumpDir = System.getenv("SEMLIMITES_POSE_DIR");
+                if (dumpDir != null) {
+                    new java.io.File(dumpDir).mkdirs();
+                    rig.dumpGlobals(new java.io.File(dumpDir, "pose-" + (seq[i] == null ? "repouso" : seq[i]) + "-" + i + ".json"));
+                }
+                System.out.println(String.format("HOLD clipe=%s erro_max_punho=%.4f m (direita %.4f, esquerda %.4f) "
+                                + "cotovelo=%.1f..%.1f graus | cotovelo_D=%.3f,%.3f,%.3f cotovelo_E=%.3f,%.3f,%.3f",
+                        seq[i] == null ? "repouso" : seq[i], worstHere, worstR, worstL, minElbow, maxElbow,
+                        elR.x, elR.y, elR.z, elL.x, elL.y, elL.z));
             }
-            check("pega: mãos nos pontos da arma em todos os clipes e transições", worstHand < 0.01f,
+            check("pega: mãos nos pontos da arma em todos os clipes e transições (erro <= 1 cm)", worstHand < 0.01f,
                     String.format("pior erro=%.4f m em %d quadros", worstHand, samples));
-            check("pega: cotovelos dentro dos limites",
+            check("pega: cotovelos dentro dos limites do solver",
                     minElbow >= TwoBoneIK.MIN_ELBOW_DEG - 0.5f && maxElbow <= TwoBoneIK.MAX_ELBOW_DEG + 0.5f,
                     String.format("cotovelos entre %.1f e %.1f graus", minElbow, maxElbow));
+            check("pega: cotovelos fora do volume do tronco", minEllElbow >= 1.0f,
+                    String.format("menor valor da elipse do tronco no cotovelo = %.2f (>= 1 = fora)", minEllElbow));
+            check("pega: braço superior e antebraço fora do tronco", minEllArm >= 1.0f,
+                    String.format("menor valor da elipse ao longo dos ossos = %.2f em %s (>= 1 = fora)", minEllArm, minEllArmWhere));
+            System.out.println("DIAG maior salto de rotação: " + rotWorst + " = " + String.format("%.2f", maxRotStep) + " graus");
+            System.out.println("DIAG maior desvio de escala: " + scaleWorst + " = " + String.format("%.4f", maxScaleDev));
+            check("pega: cotovelo não inverte de lado em relação ao polo", poleFlips == 0,
+                    String.format("quadros com inversão = %d de %d", poleFlips, samples));
+            check("pega: sem saltos de pose entre quadros (cotovelo < 10 graus por quadro)", maxElbowStep < 10f,
+                    String.format("maior variação do cotovelo = %.2f graus por quadro", maxElbowStep));
+            check("pega: sem saltos de pose nos ossos do braço (< 10 graus por quadro)", maxRotStep < 10f,
+                    String.format("maior variação de rotação = %.2f graus por quadro", maxRotStep));
+            check("escala dos ossos preservada (colunas da matriz global = 1)", maxScaleDev < 1e-3f,
+                    String.format("maior desvio = %.6f", maxScaleDev));
+
+            // efeito da pegada dos dedos: a ponta do indicador deve se aproximar da palma (com a curvatura ligada)
+            float withCurl = rig.fingerTipToPalmM("Right"), leftWithCurl = rig.fingerTipToPalmM("Left");
+            rig.setFingersOn(false);
+            rig.update(0f, false);
+            float without = rig.fingerTipToPalmM("Right"), leftWithout = rig.fingerTipToPalmM("Left");
+            check("dedos: indicador direito se curva sobre a arma (>= 1 cm)", without - withCurl >= 0.01f,
+                    String.format("ponta-palma: com curvatura %.3f m, sem %.3f m", withCurl, without));
+            check("dedos: indicador esquerdo se curva sobre o guarda-mão (>= 1 cm)", leftWithout - leftWithCurl >= 0.01f,
+                    String.format("ponta-palma: com curvatura %.3f m, sem %.3f m", leftWithCurl, leftWithout));
+            rig.setFingersOn(true);
         } catch (Throwable t) {
             check("pega: IK sem exceção", false, t.toString());
         }

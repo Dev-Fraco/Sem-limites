@@ -59,7 +59,8 @@ class HoldPoseTest {
         boolean lancou = false;
         try {
             new HoldPose("X", "WeaponR", "Spine2", new Vector3(), new Vector3(0, 0, 1),
-                    new Vector3(1, 0, 0), new Vector3(0, 1, 0), 0f);
+                    new Vector3(1, 0, 0), new Vector3(0, 1, 0), 0f,
+                    new float[5], new float[5]);
         } catch (IllegalArgumentException e) {
             lancou = true;
         }

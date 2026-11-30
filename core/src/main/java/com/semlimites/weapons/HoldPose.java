@@ -31,10 +31,23 @@ public final class HoldPose {
     public final Vector3 upLocal;
     /** Distância, ao longo do cano, da empunhadura até o ponto onde a mão esquerda segura a arma. */
     public final float foreGripDistM;
+    /**
+     * Curvatura de cada dedo na pegada, em graus, na ordem polegar, indicador, médio, anelar, mindinho.
+     * Mão direita: indicador curvado no gatilho, os outros dedos envolvendo a empunhadura.
+     */
+    public final float[] rightCurlDeg;
+    /** Curvatura da mão esquerda, em torno do guarda-mão. Mesma ordem de {@link #rightCurlDeg}. */
+    public final float[] leftCurlDeg;
 
     public HoldPose(String name, String socketBone, String anchorBone, Vector3 gripOffset, Vector3 barrelDirModel,
-                    Vector3 barrelLocal, Vector3 upLocal, float foreGripDistM) {
+                    Vector3 barrelLocal, Vector3 upLocal, float foreGripDistM,
+                    float[] rightCurlDeg, float[] leftCurlDeg) {
         if (foreGripDistM <= 0f) throw new IllegalArgumentException("distância da mão esquerda deve ser positiva");
+        if (rightCurlDeg.length != 5 || leftCurlDeg.length != 5) {
+            throw new IllegalArgumentException("curvatura deve ter 5 valores: polegar, indicador, médio, anelar, mindinho");
+        }
+        this.rightCurlDeg = rightCurlDeg.clone();
+        this.leftCurlDeg = leftCurlDeg.clone();
         this.name = name;
         this.socketBone = socketBone;
         this.anchorBone = anchorBone;
@@ -51,13 +64,18 @@ public final class HoldPose {
         return new HoldPose(
                 "RIFLE_LOW_READY",
                 "WeaponR",
-                "Spine2",
-                new Vector3(-0.30f, -0.067f, 0.049f),   // empunhadura: ~(-0.30, 1.22, 0.02) no modelo (quadril direito)
-                new Vector3(0.9f, -0.2f, 0.45f),         // cano cruza à frente do corpo, levemente para baixo
+                // ancorado ao ombro direito (osso RightArm): no salto o tronco desce ~25 cm, e uma pega presa ao
+                // tronco fica perto demais do ombro (abaixo do limite de dobra). Presa ao ombro, a distância é fixa.
+                "RightArm",
+                // empunhadura ~(-0.19, 1.25, 0.14) no modelo em pose de bind; offset em relação ao ombro
+                new Vector3(0.019f, -0.295f, 0.12f),
+                new Vector3(0.85f, -0.40f, 0.33f),       // cano cruza à frente do corpo, inclinado ~23° para baixo
                 new Vector3(-0.089f, 0.764f, 0.639f),    // eixo do cano: sentido da ponta (oposto ao eixo PCA medido,
                                                          // que vai do punho para a coronha)
                 new Vector3(0.049f, 0.644f, -0.763f),    // segundo eixo principal: lado de cima da arma
-                0.22f);
+                0.20f,
+                new float[]{20f, 45f, 75f, 80f, 80f},    // direita: indicador no gatilho, demais envolvem a empunhadura
+                new float[]{30f, 60f, 70f, 70f, 65f});   // esquerda: envolve o guarda-mão
     }
 
     /** Ponto da mão esquerda (empunhadura dianteira), no referencial do socket. */
