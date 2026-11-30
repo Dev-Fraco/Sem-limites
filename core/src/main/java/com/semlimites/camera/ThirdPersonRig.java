@@ -9,7 +9,11 @@ import com.badlogic.gdx.math.Vector3;
  * personagem.
  */
 public final class ThirdPersonRig {
-    public static final float MIN_PITCH_DEG = -40f;
+    /**
+     * Inclinação mínima (olhando de baixo para cima). A posição da câmera é {@code pivô + sen(pitch) × distância}:
+     * com -10° e a distância máxima (6 m) a câmera fica a ~0,46 m do chão (com -40° ela ficava abaixo do piso).
+     */
+    public static final float MIN_PITCH_DEG = -10f;
     public static final float MAX_PITCH_DEG = 60f;
     public static final float MIN_DISTANCE_M = 1.5f;
     public static final float MAX_DISTANCE_M = 6f;
@@ -38,10 +42,13 @@ public final class ThirdPersonRig {
         return out.set(MathUtils.sin(y) * MathUtils.cos(p), -MathUtils.sin(p), MathUtils.cos(y) * MathUtils.cos(p));
     }
 
-    /** Horizontal à direita da câmera (para o joystick andar em relação à câmera). */
+    /**
+     * Horizontal à direita da câmera (para o joystick andar em relação à câmera). É {@code forwardFlat × up}: com yaw 0
+     * a câmera olha para +Z e a direita é -X (o personagem tem o ombro direito em -X no modelo).
+     */
     public Vector3 rightFlat(Vector3 out) {
         float y = MathUtils.degreesToRadians * yawDeg;
-        return out.set(MathUtils.cos(y), 0f, -MathUtils.sin(y));
+        return out.set(-MathUtils.cos(y), 0f, MathUtils.sin(y));
     }
 
     /** Horizontal para a frente da câmera (sem inclinação). */
@@ -61,7 +68,7 @@ public final class ThirdPersonRig {
         return out.scl(-distance).add(pivot);
     }
 
-    private static float wrap(float deg) {
+    static float wrap(float deg) {
         float d = deg % 360f;
         return d < 0f ? d + 360f : d;
     }

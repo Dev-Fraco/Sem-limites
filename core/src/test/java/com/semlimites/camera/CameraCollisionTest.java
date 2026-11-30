@@ -36,6 +36,16 @@ class CameraCollisionTest {
     }
 
     @Test
+    void paredeColadaNaCabecaNuncaFicaDoOutroLado() {
+        // parede a 0,35 m atrás do pivô: a câmera não pode passar da parede (z = -0,35 do pivô)
+        Colliders c = new Colliders();
+        c.addBox(0f, 1.5f, -0.35f - 0.1f, 4f, 3f, 0.2f);
+        float d = new CameraCollision().resolve(FRAME, PIVOT, FWD, DESIRED, c);
+        assertTrue(d < 0.35f, "a câmera fica entre o pivô e a parede: " + d);
+        assertTrue(d >= CameraCollision.MIN_M - 1e-5f);
+    }
+
+    @Test
     void paredeAlemDaDistanciaDesejadaNaoMexe() {
         Colliders c = new Colliders();
         c.addBox(0f, 1.5f, -6f, 4f, 3f, 0.4f);

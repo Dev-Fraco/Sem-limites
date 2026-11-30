@@ -146,7 +146,9 @@ public class TrainingScreen extends ScreenAdapter {
                 joyKnob.set(x, sy);
                 joystick.setOffset(x - joyCenter.x, sy - joyCenter.y);
             } else if (pointer == lookPointer) {
-                rig.rotate((x - lookLastX) * LOOK_SENS, -(sy - lookLastY) * LOOK_SENS);
+                // mesma convenção do personagem (LookDrag): arrastar para a direita gira a visão para a direita,
+                // arrastar para cima sobe a câmera
+                rig.rotate(-(x - lookLastX) * LOOK_SENS, (sy - lookLastY) * LOOK_SENS);
                 lookLastX = x;
                 lookLastY = sy;
             }

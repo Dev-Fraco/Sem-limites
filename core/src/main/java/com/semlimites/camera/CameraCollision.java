@@ -12,8 +12,11 @@ import com.semlimites.world.Colliders;
 public final class CameraCollision {
     /** Folga entre a câmera e a parede (m). */
     public static final float MARGIN_M = 0.25f;
-    /** Distância mínima do pivô (m): a câmera nunca entra no personagem. */
-    public static final float MIN_M = 0.6f;
+    /**
+     * Distância mínima do pivô (m). Quando o personagem está encostado numa parede, a câmera não pode ficar atrás
+     * da parede: ela fica no piso, atrás da cabeça, e o personagem não é escondido (limitação documentada).
+     */
+    public static final float MIN_M = 0.15f;
     /** Velocidade de volta à distância normal (1/s). */
     private static final float RETURN_RATE = 3f;
 

@@ -1,5 +1,6 @@
 package com.semlimites.camera;
 
+import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Vector3;
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +15,16 @@ class ThirdPersonRigTest {
         assertEquals(ThirdPersonRig.MAX_PITCH_DEG, rig.pitchDeg(), 1e-4f);
         rig.rotate(0f, -1000f);
         assertEquals(ThirdPersonRig.MIN_PITCH_DEG, rig.pitchDeg(), 1e-4f);
+    }
+
+    @Test
+    void cameraNuncaFicaAbaixoDoChaoNaDistanciaMaxima() {
+        ThirdPersonRig rig = new ThirdPersonRig();
+        rig.rotate(0f, -500f);                              // inclinação mínima
+        rig.zoom(100f);                                     // distância máxima
+        Vector3 pivot = new Vector3(0f, 1.5f, 0f);
+        float y = rig.cameraPosition(pivot, new Vector3()).y;
+        assertTrue(y > 0.3f, "a câmera tem que ficar acima do chão: y=" + y);
     }
 
     @Test
@@ -54,5 +65,61 @@ class ThirdPersonRigTest {
         Vector3 r = rig.rightFlat(new Vector3());
         assertEquals(0f, f.dot(r), 1e-5f);
         assertEquals(1f, r.len(), 1e-5f);
+    }
+
+    /**
+     * Matriz de visão da câmera do rig (mesma posição e direção que o jogo usa). Não usa {@code Camera.update()}:
+     * a projeção do libGDX depende de código nativo, indisponível em teste unitário.
+     */
+    private static Matrix4 viewOf(ThirdPersonRig rig, Vector3 pivot) {
+        Vector3 eye = rig.cameraPosition(pivot, new Vector3());
+        Vector3 target = new Vector3(eye).add(rig.forward(new Vector3()));
+        return new Matrix4().setToLookAt(eye, target, new Vector3(0f, 1f, 0f));
+    }
+
+    @Test
+    void direitaDaCameraAparecePaDireitaDaTelaEmQualquerYaw() {
+        Vector3 pivot = new Vector3(0f, 1.5f, 0f);
+        for (float yaw : new float[]{0f, 37f, 90f, 200f, 300f}) {
+            ThirdPersonRig rig = new ThirdPersonRig();
+            rig.rotate(yaw, 0f);
+            Matrix4 view = viewOf(rig, pivot);
+            Vector3 onRight = new Vector3(pivot).mulAdd(rig.rightFlat(new Vector3()), 3f);
+            Vector3 onLeft = new Vector3(pivot).mulAdd(rig.rightFlat(new Vector3()), -3f);
+            // no espaço da câmera, x positivo é o lado direito da tela
+            float xr = new Vector3(onRight).mul(view).x;
+            float xl = new Vector3(onLeft).mul(view).x;
+            assertTrue(xr > 0f && xl < 0f, "yaw " + yaw + ": direita=" + xr + " esquerda=" + xl);
+        }
+    }
+
+    @Test
+    void direitaEhFrenteCruzadoComCima() {
+        ThirdPersonRig rig = new ThirdPersonRig();
+        rig.rotate(123f, 0f);
+        Vector3 cross = rig.forwardFlat(new Vector3()).crs(0f, 1f, 0f);
+        assertEquals(0f, cross.dst(rig.rightFlat(new Vector3())), 1e-5f);
+    }
+
+    @Test
+    void arrastarParaDireitaFazAVisaoIrParaADireita() {
+        Vector3 pivot = new Vector3(0f, 1.5f, 0f);
+        ThirdPersonRig rig = new ThirdPersonRig();
+        rig.rotate(40f, 0f);
+        Vector3 rightBefore = rig.rightFlat(new Vector3());
+        rig.rotate(-30f, 0f);                                 // o que LookDrag faz com um arrasto para a direita
+        Vector3 newForward = rig.forwardFlat(new Vector3());
+        assertTrue(newForward.dot(rightBefore) > 0f, "a nova direção olha para o lado direito de antes");
+    }
+
+    @Test
+    void arrastarParaCimaSobeACameraEOlhaParaBaixo() {
+        Vector3 pivot = new Vector3(0f, 1.5f, 0f);
+        ThirdPersonRig rig = new ThirdPersonRig();
+        float yBefore = rig.cameraPosition(pivot, new Vector3()).y;
+        rig.rotate(0f, 20f);                                  // o que LookDrag faz com um arrasto para cima
+        Vector3 cam = rig.cameraPosition(pivot, new Vector3());
+        assertTrue(cam.y > yBefore, "a câmera sobe: " + yBefore + " -> " + cam.y);
+        assertTrue(rig.forward(new Vector3()).y < 0f, "e olha para baixo, para o personagem");
     }
 }
