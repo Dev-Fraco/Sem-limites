@@ -151,6 +151,28 @@ jobs:
             camera.log
           if-no-files-found: warn
 
+      # HUD mobile: 16 controles, toques pelo roteador do jogo, em 1280x720 e em 2340x1080 (layout responsivo).
+      - name: Roteiro do HUD mobile (libGDX, Xvfb)
+        shell: bash -eo pipefail {0}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/hud-smoke/720p" "$GITHUB_WORKSPACE/hud-smoke/2340x1080"
+          JAVA_OPTS="-Dsmoke.hud=true -Dsmoke.seconds=600 -Dsmoke.dir=$GITHUB_WORKSPACE/hud-smoke/720p" \
+            xvfb-run -a -s "-screen 0 2400x1200x24" desktop/build/install/desktop/bin/desktop 2>&1 | tee hud.log
+          JAVA_OPTS="-Dsmoke.hud=true -Dsmoke.seconds=600 -Dsmoke.width=2340 -Dsmoke.height=1080 -Dsmoke.dir=$GITHUB_WORKSPACE/hud-smoke/2340x1080" \
+            xvfb-run -a -s "-screen 0 2400x1200x24" desktop/build/install/desktop/bin/desktop 2>&1 | tee -a hud.log
+          echo "registros do HUD: $(grep -c '^HUD' hud.log)"
+          echo "exceções no roteiro do HUD: $(grep -c -i 'exception' hud.log || true)"
+
+      - name: Publicar evidência do HUD
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hud-evidencia
+          path: |
+            hud-smoke/
+            hud.log
+          if-no-files-found: warn
+
       - name: Publicar capturas das poses
         if: always()
         uses: actions/upload-artifact@v7
