@@ -139,6 +139,17 @@ public final class HudInput {
         return d;
     }
 
+    /**
+     * Arrasto acumulado desde a última chamada, em PIXELS, com o sinal do yaw e do pitch da câmera (ver
+     * {@link com.semlimites.input.AimController}). Zera o acumulado.
+     */
+    public float[] takeLookPixels() {
+        float[] d = {yawAccumPx, pitchAccumPx};
+        yawAccumPx = 0f;
+        pitchAccumPx = 0f;
+        return d;
+    }
+
     public boolean isLookActive() { return look.isActive(); }
 
     /** Painel aberto: toques vão para a lista do painel, e os controles de jogo ficam sem efeito. */

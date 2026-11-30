@@ -3,7 +3,7 @@ package com.semlimites.mira;
 import com.badlogic.gdx.math.Vector3;
 import com.semlimites.world.Colliders;
 
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -30,7 +30,8 @@ public final class AimCoordinator {
 
     private final AimAssist assist = new AimAssist();
     private final AimAssistLink.BotCandidate bot = new AimAssistLink.BotCandidate();
-    private final List<AimAssist.Candidato> candidatos = Collections.singletonList(bot);
+    private final List<AimAssistLink.BotCandidate> pool = new ArrayList<>();
+    private final List<AimAssist.Candidato> candidatos = new ArrayList<>();
     private final Result out = new Result();
 
     public void reset() {
@@ -38,7 +39,7 @@ public final class AimCoordinator {
     }
 
     /**
-     * Um quadro.
+     * Um quadro, com um alvo (o personagem de treino).
      *
      * @param yaw0Deg,pitch0Deg orientação da câmera antes do arrasto deste quadro
      * @param manYawDeg,manPitchDeg arrasto deste quadro (graus), já com a sensibilidade
@@ -53,16 +54,43 @@ public final class AimCoordinator {
                          float manYawDeg, float manPitchDeg, boolean firing, boolean pressed,
                          Vector3 torso, boolean alive, Colliders colliders, Vector3 origin, float rangeM,
                          float magnification) {
+        bot.set(torso, alive);
+        candidatos.clear();
+        candidatos.add(bot);
+        return run(dt, mode, aimingOptic, yaw0Deg, pitch0Deg, manYawDeg, manPitchDeg, firing, pressed,
+                colliders, origin, rangeM, magnification);
+    }
+
+    /**
+     * Um quadro, com vários alvos (a arena de mira). {@code torsos[i]} e {@code vivos[i]} para i &lt; n. Sem alvo
+     * vivo, a mira é só a do jogador.
+     */
+    public Result updateAlvos(float dt, Mode mode, boolean aimingOptic, float yaw0Deg, float pitch0Deg,
+                              float manYawDeg, float manPitchDeg, boolean firing, boolean pressed,
+                              Vector3[] torsos, boolean[] vivos, int n, Colliders colliders, Vector3 origin,
+                              float rangeM, float magnification) {
+        while (pool.size() < n) pool.add(new AimAssistLink.BotCandidate());
+        candidatos.clear();
+        for (int i = 0; i < n; i++) {
+            pool.get(i).set(torsos[i], vivos[i]);
+            if (vivos[i]) candidatos.add(pool.get(i));
+        }
+        return run(dt, mode, aimingOptic, yaw0Deg, pitch0Deg, manYawDeg, manPitchDeg, firing, pressed,
+                colliders, origin, rangeM, magnification);
+    }
+
+    private Result run(float dt, Mode mode, boolean aimingOptic, float yaw0Deg, float pitch0Deg,
+                       float manYawDeg, float manPitchDeg, boolean firing, boolean pressed,
+                       Colliders colliders, Vector3 origin, float rangeM, float magnification) {
         boolean assistOn = mode == Mode.PADRAO || (mode == Mode.PRECISO_AO_MIRAR && !aimingOptic);
         out.assisted = false;
         out.locked = false;
-        if (!assistOn) {
+        if (!assistOn || candidatos.isEmpty()) {
             assist.reset();
             out.yawDeg = yaw0Deg + manYawDeg;
             out.pitchDeg = pitch0Deg + manPitchDeg;
             return out;
         }
-        bot.set(torso, alive);
         float fovGrau = AimTuning.fovBaseGrau / (float) Math.sqrt(Math.max(1f, magnification));
         AimAssist.Saida s = assist.update(dt,
                 yaw0Deg * MathUtilsRad, pitch0Deg * MathUtilsRad,

@@ -41,7 +41,10 @@ import com.semlimites.combat.ShotResolver;
 import com.semlimites.combat.SkeletonLayout;
 import com.semlimites.fx.ShotEffects;
 import com.semlimites.hud.Reticles;
+import com.semlimites.input.AimController;
 import com.semlimites.input.Sensitivity;
+import com.semlimites.settings.AimSettingsStore;
+import com.semlimites.weapons.WeaponCatalog;
 import com.semlimites.mira.AimCoordinator;
 import com.semlimites.weapons.Sight;
 import com.semlimites.camera.AimZoom;
@@ -168,6 +171,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final Vector3 botTorsoFallback = new Vector3(0f, 1.2f, BOT_Z_M);
     private final AimCoordinator coordinator = new AimCoordinator();
     private final Sensitivity sensitivity = new Sensitivity();
+    private final AimController aimCtrl = new AimController();
+    /** Arma em uso: rifle de treino, categoria FUZIL (ver WeaponCatalog). */
+    private static final WeaponCatalog.Category WEAPON_CAT = WeaponCatalog.Category.FUZIL;
     private Sight sight = Sight.NONE;
     private AimCoordinator.Mode aimMode = AimCoordinator.Mode.PADRAO;
     private boolean firedLastFrame;
@@ -239,6 +245,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     };
 
     public CharacterTrainingScreen(Navigator game) {
+        AimSettingsStore.load(sensitivity);
         this.game = game;
         CharacterAssets assets = CharacterAssets.get();          // carrega uma vez, reutilizado
         sm = new SceneManager(80);
@@ -367,10 +374,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         boolean firingNow = held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing();
         boolean pressedNow = firingNow && !firedLastFrame;
         firedLastFrame = firingNow;
-        Sensitivity.Category cat = aimingNow ? sight.sensitivity
-                : (firingNow ? Sensitivity.Category.CAMERA_LIVRE : Sensitivity.Category.GERAL);
+        // arrasto em pixels -> graus pelo controlador de mira (suavização; sensibilidade por modo de mira; ao atirar, X/Y)
+        float[] px = input.takeLookPixels();
+        aimCtrl.addPixels(px[0], px[1]);
+        aimCtrl.update(dt, Gdx.graphics.getHeight(), sensitivity, aimingNow, sight.sensitivity, WEAPON_CAT, firingNow);
         float yaw0 = rig.yawDeg(), pitch0 = rig.pitchDeg();
-        float[] look = input.takeLookDelta(sensitivity.degPerPx(cat));
+        float[] look = {aimCtrl.yawDeg(), aimCtrl.pitchDeg()};
         Vector3 torso = bones.get("Spine1");
         if (torso == null) torso = botTorsoFallback;
         AimCoordinator.Result ar = coordinator.update(dt, aimMode, aimingNow && sight.optic, yaw0, pitch0,
@@ -785,7 +794,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         float cx = 800f, cy = 300f;      // metade direita, fora dos controles, em 1280x720
         input.down(SMOKE_POINTER, cx, cy);
         input.dragged(SMOKE_POINTER, cx + dxPx, cy + dyPx);
-        float[] d = input.takeLookDelta(Sensitivity.BASE_DEG_PER_PX);
+        float[] d = input.takeLookDelta(0.18f);          // sensibilidade fixa do teste de fumaça
         rig.rotate(d[0], d[1]);
         input.up(SMOKE_POINTER);
     }

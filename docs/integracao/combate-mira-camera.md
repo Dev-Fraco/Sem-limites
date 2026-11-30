@@ -29,7 +29,9 @@ Verificado no jogo (`-Dsmoke.combat`): C14–C16 RUN com analógico cheio e parc
 
 ## 3. Câmera em terceira pessoa
 
-- Ombro direito: origem do raio = pivô + eixo direito do corpo × 0,30 m (`aimOrigin`). Sem coordenadas globais.
+- Ombro direito: origem do raio = pivô + eixo direito da CÂMERA × 0,30 m (`aimOrigin`). Antes usava o eixo do corpo, e a
+  câmera orbitava o personagem ao ele girar para o analógico. Agora só o giro da câmera move a origem (teste
+  `origemDaCameraSoMudaComOGiroDaCamera`).
 - Pitch de −30° (olhar para cima) a 80° (olhar para baixo). Antes: −10° a 60°.
 - Altura mínima da lente 0,35 m: a distância é reduzida ao olhar para cima (`floorLimitM`). Testado em toda a faixa.
 - Varredura de 360° sem inversão de eixos (teste `varredura360EmYawNaoInverteOsEixos`).
@@ -54,10 +56,16 @@ Verificado no jogo (`-Dsmoke.combat`): C14–C16 RUN com analógico cheio e parc
 Só a mira de ferro é encontrada no jogo (não há acessórios de mira no treino). As outras estão implementadas e
 testadas (`SightTest`) e aparecem nas capturas `combate-06/07/08`.
 
-### 4.3 Sensibilidade por categoria (`Sensitivity`)
-Base = 0,18°/px (a sensibilidade que o jogo já usava). Multiplicadores: geral 1,0; ponto vermelho (e holográfica)
-0,8; 2× 0,55; 4× 0,4; sniper 0,3; câmera livre (girar enquanto ATIRAR, sem MIRAR) 0,9. Limitado entre 0,05 e 2.
-Sem tela de configuração: os valores ficam no código (pendência).
+### 4.3 Sensibilidade (`Sensitivity`, `AimController`)
+Fonte única: `Sensitivity`, com os valores do sistema de mira enviado (AimSettings v11). Escala em graus por quadro:
+`BASE` 4 rad por altura de tela × 100%, normalizada pela altura (um mesmo gesto dá o mesmo ângulo em qualquer tela).
+- Fora do tiro: vale a geral (1,0).
+- Mirando: vale também a categoria da mira (ponto vermelho 0,8; 2× 0,6; 4× 0,35; sniper 0,3). A geral não entra duas vezes.
+- Atirando: a geral não vale; só X e Y (padrão 1,0 e 1,0).
+- Fixos: horizontal 1,0, vertical 0,85, suavização 0,35 (o arrasto chega distribuído em alguns quadros).
+- Por categoria de arma: PISTOLA, REVOLVER, SUBMETRALHADORA, FUZIL, ESPINGARDA, PRECISAO (esta com 0,8).
+- Abertura por arma (9 armas): guardada e mostrada na tela; ainda sem efeito (o envio não diz o que ela muda).
+- Os ajustes ficam salvos no aparelho (`AimSettingsStore`). Tela: **Configurações** no lobby, item "Mira e sensibilidade".
 
 ### 4.4 Assistência (AimAssist existente, sem alterações)
 O AimAssist já existia no core e não era chamado pelo jogo. `AimCoordinator` escolhe, a cada quadro, se ele age:
@@ -113,7 +121,8 @@ permitidos. PULAR só no chão, em pé, sem cura, sem repetir no ar. Testado em 
 
 ## 9. Testes
 
-- Core: 196 de 196 (inclui GroundMovement, LocomotionMachine, câmera, recuo, muzzle, mira, sensibilidade, regras).
+- Core: 228 de 228 (inclui GroundMovement, LocomotionMachine, câmera, recuo, muzzle, mira, sensibilidade, regras,
+  controlador de arrasto, bots da arena e alvos da arena).
 - Roteiros no jogo (libGDX, Xvfb): combate (33 passos), HUD (44 registros), câmera (60 passos), pose (4 vistas),
   smoke original (4 acertos, igual ao baseline). Zero exceções em todos.
 - Multitoque: coberto por `HudInputTest` (11 casos) e pelo roteiro de HUD.
@@ -128,7 +137,20 @@ permitidos. PULAR só no chão, em pé, sem cura, sem repetir no ar. Testado em 
 4. Luneta: a câmera fica a 3,2 m atrás do personagem; ao mirar com 8× o corpo ocupa boa parte da luneta. Falta
    recuar a câmera no ADS.
 5. Snap da aquisição do AimAssist é o existente (AimTuning, não alterado).
-6. Sensibilidade e modo de assistência só por código (sem tela de configuração).
-7. Só a mira de ferro está disponível no jogo (sem acessórios de mira).
-8. Em ADS a câmera não se aproxima do ombro nem troca de lado (o ombro direito é mantido).
-9. Não testado em aparelho Android.
+6. Dados (dano, cadência, pente, alcance) das 9 armas ainda não entregues: `WeaponCatalog` traz só nomes e categoria.
+   O rifle de treino é a única arma com dados e modelo.
+7. Só a mira de ferro está disponível no treino com personagem. A arena tem todas as miras.
+8. Luneta: a arena usa `Sight.SNIPER` (8×, o valor já existente). O envio dizia 6×; confirmar qual vale.
+9. Em ADS a câmera não se aproxima do ombro nem troca de lado (o ombro direito é mantido).
+10. Não testado em aparelho Android.
+
+### 10.1 Arena de mira e ajustes (integração do sistema enviado)
+- `AimArenaScreen` (lobby > ARENA DE MIRA): 3 alvos em cápsula (PARADO, ANDANDO, CORRENDO), 100 de vida, somem ao
+  morrer e voltam em 2,5 s. Modos PADRAO / PRECISO AO MIRAR / CONTROLE TOTAL, miras, recuo, FOGO, MIRAR, RECARREGAR,
+  ZERAR. Sem personagem visível (a câmera fica na altura da cabeça).
+- `AimSettingsScreen` (lobby > CONFIGURACOES): barras de 0 a 200, duas colunas, RESTAURAR PADROES, salva ao voltar.
+- Dispersão: zero. Todo tiro sai da mira, como pedido. O recuo continua (`RecoilState`).
+- Não portado: o `HitDetection` do envio (a `ShotResolver` já faz o mesmo, com a checagem do cano), o `ShootingSystem`
+  do envio (tinha dispersão, retirada) e os testes com dependências que não foram enviadas (`World`, `Enemies`,
+  `DamageSystem`, `CombatFx`, `WeaponConfig`).
+- Pendente de dados: o luneta.png não existe; a luneta é procedural (`hud/Scope`).

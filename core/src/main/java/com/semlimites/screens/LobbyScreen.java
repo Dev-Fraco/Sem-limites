@@ -18,9 +18,9 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
  * fingir funcionalidade que ainda não existe. O personagem entrará no pedestal quando houver modelo aprovado.
  */
 public class LobbyScreen extends ScreenAdapter {
-    private static final String[] LABELS = {"JOGAR", "TREINAMENTO", "PERSONAGEM", "INVENTARIO", "ARMAS", "LOJA", "CONFIGURACOES"};
-    private static final boolean[] AVAILABLE = {false, true, false, false, false, false, false};
-    private static final int TRAINING = 1;
+    private static final String[] LABELS = {"JOGAR", "TREINAMENTO", "ARENA DE MIRA", "PERSONAGEM", "INVENTARIO", "ARMAS", "LOJA", "CONFIGURACOES"};
+    private static final boolean[] AVAILABLE = {false, true, true, false, false, false, false, true};
+    private static final int TRAINING = 1, ARENA = 2, SETTINGS = 7;
 
     private final Navigator game;
     private final OrthographicCamera cam = new OrthographicCamera();
@@ -40,6 +40,8 @@ public class LobbyScreen extends ScreenAdapter {
             for (int i = 0; i < buttons.length; i++) {
                 if (AVAILABLE[i] && buttons[i].contains(touch.x, touch.y)) {
                     if (i == TRAINING) game.showTraining();
+                    else if (i == ARENA) game.showAimArena();
+                    else if (i == SETTINGS) game.showAimSettings();
                     return true;
                 }
             }
@@ -50,7 +52,7 @@ public class LobbyScreen extends ScreenAdapter {
     public LobbyScreen(Navigator game) {
         this.game = game;
         for (int i = 0; i < LABELS.length; i++) {
-            buttons[i] = new Rectangle(70f, 500f - i * 80f, 380f, 62f);
+            buttons[i] = new Rectangle(70f, 540f - i * 70f, 380f, 58f);
         }
     }
 

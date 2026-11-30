@@ -3,7 +3,11 @@ package com.semlimites;
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Screen;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.PixmapIO;
 import com.semlimites.character.CharacterAssets;
+import com.semlimites.screens.AimArenaScreen;
+import com.semlimites.screens.AimSettingsScreen;
 import com.semlimites.screens.CharacterTrainingScreen;
 import com.semlimites.screens.LobbyScreen;
 import com.semlimites.screens.Navigator;
@@ -16,9 +20,34 @@ import com.semlimites.screens.TrainingScreen;
  * a sala abre a versão anterior, com a cápsula (TrainingScreen, no núcleo). Ela não foi removida.
  */
 public class SemLimitesGame extends Game implements Navigator {
+    /** Captura de tela para teste (desktop): -Dsemlimites.shot=<arquivo.png> -Dsemlimites.shotAfter=<s>. */
+    private float shotT;
+
+    @Override
+    public void render() {
+        super.render();
+        String shot = System.getProperty("semlimites.shot");
+        if (shot == null) return;
+        shotT += Gdx.graphics.getDeltaTime();
+        if (shotT < Float.parseFloat(System.getProperty("semlimites.shotAfter", "3"))) return;
+        int w = Gdx.graphics.getBackBufferWidth(), h = Gdx.graphics.getBackBufferHeight();
+        Pixmap pm = Pixmap.createFromFrameBuffer(0, 0, w, h);
+        PixmapIO.writePNG(Gdx.files.absolute(shot), pm);
+        pm.dispose();
+        Gdx.app.exit();
+    }
+
     @Override
     public void create() {
-        showLobby();
+        // -Dsemlimites.start=arena abre direto a arena de mira (teste de fumaça no desktop)
+        String inicio = System.getProperty("semlimites.start", "");
+        if ("arena".equals(inicio)) {
+            showAimArena();
+        } else if ("ajustes".equals(inicio)) {
+            showAimSettings();
+        } else {
+            showLobby();
+        }
     }
 
     @Override
@@ -38,6 +67,16 @@ public class SemLimitesGame extends Game implements Navigator {
             Gdx.app.error("SemLimites", "personagem não carregou; usando a sala de cápsula (fallback)", t);
             swap(new TrainingScreen(this));
         }
+    }
+
+    @Override
+    public void showAimArena() {
+        swap(new AimArenaScreen(this));
+    }
+
+    @Override
+    public void showAimSettings() {
+        swap(new AimSettingsScreen(this));
     }
 
     private void swap(Screen next) {
