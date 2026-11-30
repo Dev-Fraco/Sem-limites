@@ -11,4 +11,10 @@ public interface Navigator {
 
     /** Tela de ajustes de mira e sensibilidade. */
     void showAimSettings();
+
+    /** Configurações: editar HUD e editar sensibilidade. */
+    void showSettingsMenu();
+
+    /** Editor do HUD: mover, mudar o tamanho e a opacidade de cada controle. */
+    void showHudEditor();
 }

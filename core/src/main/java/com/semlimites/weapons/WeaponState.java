@@ -8,6 +8,7 @@ public final class WeaponState {
     private float cooldownS;
     private boolean reloading;
     private float reloadLeftS;
+    private boolean infinite;
 
     public WeaponState(WeaponSpec spec) {
         this.spec = spec;
@@ -20,11 +21,15 @@ public final class WeaponState {
     public int reserve() { return reserve; }
     public boolean isReloading() { return reloading; }
 
+    /** Munição infinita (treino): o pente não cai e a reserva não muda. A cadência continua valendo. */
+    public void setInfinite(boolean on) { infinite = on; }
+
     /** Tenta atirar. Devolve true se o tiro saiu. Ao gastar o último tiro do pente, a recarga começa sozinha. */
     public boolean tryFire() {
         if (reloading || cooldownS > 0f || magazine == 0) return false;
-        magazine--;
         cooldownS = spec.fireIntervalS;
+        if (infinite) return true;             // treino: nada é gasto
+        magazine--;
         if (magazine == 0) startReload();      // recarga automática (sem reserva, não começa)
         return true;
     }

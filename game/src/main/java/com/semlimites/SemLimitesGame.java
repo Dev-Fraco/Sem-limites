@@ -8,6 +8,8 @@ import com.badlogic.gdx.graphics.PixmapIO;
 import com.semlimites.character.CharacterAssets;
 import com.semlimites.screens.AimArenaScreen;
 import com.semlimites.screens.AimSettingsScreen;
+import com.semlimites.screens.HudEditorScreen;
+import com.semlimites.screens.SettingsMenuScreen;
 import com.semlimites.screens.CharacterTrainingScreen;
 import com.semlimites.screens.LobbyScreen;
 import com.semlimites.screens.Navigator;
@@ -45,6 +47,10 @@ public class SemLimitesGame extends Game implements Navigator {
             showAimArena();
         } else if ("ajustes".equals(inicio)) {
             showAimSettings();
+        } else if ("configuracoes".equals(inicio)) {
+            showSettingsMenu();
+        } else if ("editorhud".equals(inicio)) {
+            showHudEditor();
         } else {
             showLobby();
         }
@@ -77,6 +83,16 @@ public class SemLimitesGame extends Game implements Navigator {
     @Override
     public void showAimSettings() {
         swap(new AimSettingsScreen(this));
+    }
+
+    @Override
+    public void showSettingsMenu() {
+        swap(new SettingsMenuScreen(this));
+    }
+
+    @Override
+    public void showHudEditor() {
+        swap(new HudEditorScreen(this));
     }
 
     private void swap(Screen next) {

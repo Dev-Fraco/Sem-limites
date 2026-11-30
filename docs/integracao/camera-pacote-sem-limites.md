@@ -38,15 +38,15 @@ O perfil só vale com MIRAR ligada; sem mira, GENERAL.
    (`*Sensitivity`, `*DegreesPerPixel`) **não são usadas**.
 5. **Recuo**: o coice da câmera vem do recuo do rifle por tiro (`RecoilSpec.verticalDeg/horizontalDeg`, deriva
    alternada). O recuo do corpo (`player.setRecoil`) não mudou. O `setKick` antigo foi removido (sem recuo duplo).
-6. **Corpo**: a rotação do personagem continua no `GroundMovement`. A câmera não gira o corpo quando o analógico está
-   neutro, como o guia pede.
+6. **Corpo**: a rotação do personagem continua no `GroundMovement`. Arrastar a tela e mirar sozinho **não** giram o
+   corpo; só o analógico e o ato de atirar giram (atirando, o corpo vira para a mira).
 
 ## Parâmetros em uso (padrão do pacote)
 | Parâmetro | Valor |
 |---|---|
-| Pivô (altura sobre os pés) | 1,42 m |
+| Pivô (altura sobre os pés) | 2,80 m (também ao mirar e atirar) |
 | Ombro (offset direito) | +0,42 m (mirando: 0,24 m, escalonado por mira) |
-| Distância | 3,55 m (mirando: 2,90 m; 2x 2,70; 4x 2,55; sniper 2,45) |
+| Distância | 2,20 m (mirando: 1,80 m; 2x 1,67; 4x 1,58; sniper 1,52) |
 | Distância mínima | 0,48 m |
 | Pitch inicial / limites | 8° / −32° a +48° |
 | FOV | 67° normal, 70° correndo; 58° ponto vermelho; 47° 2x; 36° 4x; 29° sniper |

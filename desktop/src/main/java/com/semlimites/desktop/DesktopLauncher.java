@@ -52,9 +52,10 @@ public final class DesktopLauncher {
                 CharacterTrainingScreen tr = (CharacterTrainingScreen) s;
                 t += Gdx.graphics.getDeltaTime();
                 if (poseScript) runPoseScript(tr);
+                else if (animScript) runAnimScript(tr);
                 else if (combatScript) runCombatScript(tr);
                 else if (hudScript) runHudScript(tr); else if (cameraScript) runCameraScript(tr); else runScript(tr);
-                if (poseScript ? poseDone : (hudScript || combatScript) ? hudDone : cameraScript ? camDone : t >= smokeSeconds) Gdx.app.exit();
+                if (poseScript ? poseDone : animScript ? animDone : (hudScript || combatScript) ? hudDone : cameraScript ? camDone : t >= smokeSeconds) Gdx.app.exit();
             }
 
             private final boolean cameraScript = "true".equals(System.getProperty("smoke.camera"));
@@ -62,6 +63,41 @@ public final class DesktopLauncher {
             private final boolean poseScript = "true".equals(System.getProperty("smoke.pose"));
             private final boolean combatScript = "true".equals(System.getProperty("smoke.combat"));
             private boolean poseDone;
+            /** Roteiro de animação: corre (captura), pula (captura), agacha (captura). */
+            private final boolean animScript = "true".equals(System.getProperty("smoke.anim"));
+            private boolean animDone, animBuilt;
+            private final java.util.ArrayDeque<Object[]> animActs = new java.util.ArrayDeque<>();
+            private double animDue = -1;
+
+            private void animAct(float delay, Runnable r) {
+                animActs.add(new Object[]{delay, r});
+            }
+
+            private void runAnimScript(CharacterTrainingScreen tr) {
+                if (!animBuilt) {
+                    animBuilt = true;
+                    String d = dir;
+                    animAct(0.5f, () -> tr.smokeJoystick(0f, 0f));
+                    animAct(0.3f, () -> { tr.smokeJoystick(0f, 1f); tr.smokePress(com.semlimites.hud.ButtonId.RUN); });
+                    animAct(2.0f, () -> { tr.capture(d + "/anim-1-correr.png"); System.out.println("ANIM correr " + tr.status()); });
+                    animAct(0.2f, () -> { tr.smokePress(com.semlimites.hud.ButtonId.RUN); tr.smokeJoystick(0f, 0f); });
+                    animAct(1.5f, () -> { });
+                    // vista de lado (perfil direito do personagem, que está em x = -2, z = 5,7)
+                    animAct(0.3f, () -> tr.smokeViewFrom(0.6f, 1.2f, 5.7f, -2f, 1.0f, 5.7f));
+                    animAct(0.05f, () -> tr.smokeJump());
+                    animAct(0.22f, () -> { tr.capture(d + "/anim-2-pulo-lado.png"); System.out.println("ANIM pulo lado " + tr.status()); });
+                    animAct(1.5f, () -> { });
+                    animAct(0.05f, () -> tr.smokePress(com.semlimites.hud.ButtonId.CROUCH));
+                    animAct(1.0f, () -> { tr.capture(d + "/anim-3-agachado-lado.png"); System.out.println("ANIM agachado lado " + tr.status()); tr.smokeViewReset(); animDone = true; });
+                }
+                if (animActs.isEmpty()) return;
+                if (animDue < 0) animDue = t + (Float) animActs.peek()[0];
+                if (t >= animDue) {
+                    Object[] a = animActs.poll();
+                    ((Runnable) a[1]).run();
+                    animDue = -1;
+                }
+            }
             private int poseStep;
             private float poseT;
 

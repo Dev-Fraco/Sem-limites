@@ -56,17 +56,22 @@ public final class HudLayout {
     public final float joyCx, joyCy, joyR;
     public final Rect back;
     private final Map<ButtonId, Spot> spots = new EnumMap<>(ButtonId.class);
+    private final Map<ButtonId, Float> alphas = new EnumMap<>(ButtonId.class);
+    private final HudCustom custom;
 
-    private HudLayout(float w, float h) {
+    private HudLayout(float w, float h, HudCustom custom) {
         this.width = w;
         this.height = h;
+        this.custom = custom;
         this.unit = MathUtils.clamp(h / 720f, 0.8f, 1.6f);
         float u = unit;
         float m = 26f * u;
 
-        joyR = 115f * u;
-        joyCx = m + joyR;
-        joyCy = m + joyR;
+        HudCustom.Item jy = custom == null ? null : custom.get(ButtonId.JOYSTICK);
+        joyR = 115f * u * (jy == null ? 1f : jy.scale);
+        joyCx = jy == null ? m + joyR : jy.nx * w;
+        joyCy = jy == null ? m + joyR : jy.ny * h;
+        if (jy != null) alphas.put(ButtonId.JOYSTICK, jy.alpha);
 
         // bloco da esquerda: analógico, correr e a postura (agachar, deitar) acima dele
         spot(ButtonId.RUN, m + 316f * u, m + 115f * u, 56f * u);
@@ -103,13 +108,36 @@ public final class HudLayout {
         back = new Rect(20f * u, h - 72f * u, 170f * u, 52f * u);
     }
 
+    /** Posiciona um controle no padrão, ou na personalização (posição, tamanho e opacidade) se houver. */
     private void spot(ButtonId id, float cx, float cy, float r) {
-        spots.put(id, new Spot(cx, cy, r));
+        HudCustom.Item it = custom == null ? null : custom.get(id);
+        if (it != null) {
+            spots.put(id, new Spot(it.nx * width, it.ny * height, r * it.scale));
+            alphas.put(id, it.alpha);
+        } else {
+            spots.put(id, new Spot(cx, cy, r));
+        }
     }
 
     public static HudLayout of(float width, float height) {
+        return of(width, height, null);
+    }
+
+    /** Layout com a personalização do HUD (null = padrão). */
+    public static HudLayout of(float width, float height, HudCustom custom) {
         if (width <= 0f || height <= 0f) throw new IllegalArgumentException("tela sem tamanho");
-        return new HudLayout(width, height);
+        return new HudLayout(width, height, custom);
+    }
+
+    /** Círculo do analógico (centro e raio). */
+    public Spot joystickSpot() {
+        return new Spot(joyCx, joyCy, joyR);
+    }
+
+    /** Opacidade do controle (1 = normal). */
+    public float alpha(ButtonId id) {
+        Float a = alphas.get(id);
+        return a == null ? 1f : a;
     }
 
     public Spot spot(ButtonId id) {

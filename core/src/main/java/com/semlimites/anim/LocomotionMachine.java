@@ -23,7 +23,7 @@ public final class LocomotionMachine {
     /** Duração do salto (s). Sem animação de preparação: começa no quadro do pedido. */
     public static final float JUMP_TIME_S = 0.6f;
     /** Altura máxima do salto (m), na metade do tempo. */
-    public static final float JUMP_HEIGHT_M = 0.5f;
+    public static final float JUMP_HEIGHT_M = 1.0f;
 
     private State state = State.IDLE_REST;
     private float jumpT;

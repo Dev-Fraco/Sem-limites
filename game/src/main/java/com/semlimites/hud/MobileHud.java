@@ -51,12 +51,13 @@ public final class MobileHud implements Disposable {
         float pulse = 0.5f + 0.5f * (float) Math.sin(timeS * 7f);
         // analógico: a base fica fixa; a parte central acompanha o dedo, limitada pelo raio
         float r = layout.joyR;
-        batch.setColor(Color.WHITE);
+        float joyA = layout.alpha(ButtonId.JOYSTICK);
+        batch.setColor(1f, 1f, 1f, joyA);
         batch.draw(texture(ButtonId.JOYSTICK), layout.joyCx - r, layout.joyCy - r, 2f * r, 2f * r);
         float kx = input.joyX(), ky = input.joyY();
         if (kx != 0f || ky != 0f) {
             float kr = r * 0.5f;
-            batch.setColor(1f, 1f, 1f, 0.9f);
+            batch.setColor(1f, 1f, 1f, 0.9f * joyA);
             batch.draw(texture(ButtonId.JOYSTICK), layout.joyCx + kx * r * 0.5f - kr, layout.joyCy + ky * r * 0.5f - kr, 2f * kr, 2f * kr);
         }
         for (ButtonId id : ButtonId.values()) {
@@ -72,7 +73,7 @@ public final class MobileHud implements Disposable {
                 case PRESSED: alpha = 1f; tint = 0.8f; break;
                 default: alpha = 1f; tint = 1f; break;
             }
-            batch.setColor(tint, tint, tint, alpha);
+            batch.setColor(tint, tint, tint, alpha * layout.alpha(id));
             float d = 2f * s.r * scale;
             batch.draw(texture(id), s.cx - d / 2f, s.cy - d / 2f, d, d);
         }

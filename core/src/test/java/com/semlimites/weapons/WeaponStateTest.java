@@ -77,4 +77,17 @@ class WeaponStateTest {
         assertEquals(0, w.magazine());
         assertFalse(w.isReloading(), "sem reserva não há o que recarregar");
     }
+
+    @Test
+    void municaoInfinitaNaoGastaPenteNemReserva() {
+        WeaponState w = arma();
+        w.setInfinite(true);
+        for (int i = 0; i < 50; i++) {
+            assertTrue(w.tryFire());
+            w.update(0.1f);
+        }
+        assertEquals(3, w.magazine(), "o pente continua cheio");
+        assertEquals(5, w.reserve(), "a reserva não muda");
+        assertFalse(w.isReloading(), "não há recarga com munição infinita");
+    }
 }

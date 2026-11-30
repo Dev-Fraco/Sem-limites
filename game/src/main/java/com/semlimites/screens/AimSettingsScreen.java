@@ -18,11 +18,10 @@ import com.semlimites.input.Sensitivity;
 import com.semlimites.settings.AimSettingsStore;
 
 /**
- * Tela "Mira e sensibilidade": uma barra de 0 a 200 por item (100 = 1,0 = padrão). Ao voltar, os ajustes são salvos.
- * Porta do AimSettingsUi enviado, com o layout em duas colunas.
+ * Editar sensibilidade: uma barra de 0 a 200 por item (100 = 1,0 = padrão). Ao voltar, os ajustes são salvos.
  */
 public class AimSettingsScreen extends ScreenAdapter {
-    private static final int ROWS = 8;
+    private static final int ROWS = 7;
     private static final float COL_X[] = {60f, 680f};
     private static final float ROW_H = 60f, TOP_Y = 540f, BAR_W = 540f;
 
@@ -103,7 +102,7 @@ public class AimSettingsScreen extends ScreenAdapter {
 
     private void voltar() {
         AimSettingsStore.save(sens);
-        game.showLobby();
+        game.showSettingsMenu();
     }
 
     @Override
@@ -145,7 +144,7 @@ public class AimSettingsScreen extends ScreenAdapter {
         batch.begin();
         font.getData().setScale(2.2f);
         font.setColor(1f, 1f, 1f, 1f);
-        font.draw(batch, "MIRA E SENSIBILIDADE", 60f, 690f);
+        font.draw(batch, "EDITAR SENSIBILIDADE", 60f, 690f);
         font.getData().setScale(1.1f);
         font.setColor(0.7f, 0.7f, 0.7f, 1f);
         font.draw(batch, "Arraste a barra: 0 a 200 (100 = padrao). Ao atirar valem so X e Y.", 60f, 652f);

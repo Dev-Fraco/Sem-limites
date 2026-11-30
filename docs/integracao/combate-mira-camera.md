@@ -169,3 +169,25 @@ permitidos. PULAR só no chão, em pé, sem cura, sem repetir no ar. Testado em 
   do envio (tinha dispersão, retirada) e os testes com dependências que não foram enviadas (`World`, `Enemies`,
   `DamageSystem`, `CombatFx`, `WeaponConfig`).
 - Pendente de dados: o luneta.png não existe; a luneta é procedural (`hud/Scope`).
+
+## 11. Rodada: munição, ímã, dano, corrida, pulo, agachar, configurações
+
+- **Munição infinita (treino):** `WeaponState.setInfinite`. O pente e a reserva não mudam; a cadência continua valendo.
+- **Dano na tela:** só o número, sem o nome da região. Amarelo no corpo, vermelho na cabeça (`Popup.head`).
+- **Ímã (aquisição e correção):** o alvo é o osso `Spine` (abdômen). Antes era `Spine1` (peito). A correção continua
+  só ao atirar e usa o mesmo `AimAssist` (sem alteração de parâmetros).
+- **Corrida com a arma:** ao correr, o cano sobe e a empunhadura vai para a cintura, à frente do corpo; a mão direita
+  segura a empunhadura e a esquerda, o guarda-mão. Transição suave (`CharacterRig.setRunBlend`). **Aproximação:** a
+  posição do cotovelo usa o polo já existente; confirmar no aparelho.
+- **Pulo:** altura de 1,0 m (antes 0,5 m). Sem clipe; as duas coxas inclinam para trás durante o salto e voltam ao
+  normal ao pousar (`CharacterRig.setLegPose`). Rotação aplicada na matriz local dos ossos (a TRS não basta).
+- **Agachar:** procedural, sem clipe de agachar: coxas para a frente e joelhos dobrados, pés no chão. Confirmar no aparelho.
+- **Configurações** (lobby > CONFIGURACOES): submenu com **Editar HUD** e **Editar sensibilidade**.
+- **Editar sensibilidade:** Sensibilidade de movimento, Sem mira, 2x, 4x, 8x (sniper), Sensi X e Sensi Y. Sensi X e Y
+  só valem ao atirar (horizontal e vertical; quanto maior, mais sensível). Ponto vermelho e holográfica usam "Sem mira".
+  Abertura por arma saiu da tela.
+- **Editar HUD:** arrasta qualquer controle (inclusive o analógico); tamanho de 0,5× a 1,8×; opacidade de 15% a 100%.
+  Salva no aparelho (`HudCustomStore`); a tela de treino usa o mesmo layout (`HudLayout.of(w, h, custom)`).
+- **Testes:** core 247 sem falhas. Roteiros de combate (10 acertos) e de câmera, sem exceções. Roteiro de animação
+  (`-Dsmoke.anim=true`): corrida, pulo e agachar capturados em vista de trás e de lado.
+- **Não validado no aparelho:** arrastar controles no editor (toque real), a pose de corrida e o agachar.

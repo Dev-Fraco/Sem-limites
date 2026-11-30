@@ -44,6 +44,7 @@ import com.semlimites.hud.Reticles;
 import com.semlimites.input.AimController;
 import com.semlimites.input.Sensitivity;
 import com.semlimites.settings.AimSettingsStore;
+import com.semlimites.settings.HudCustomStore;
 import com.semlimites.weapons.WeaponCatalog;
 import com.semlimites.mira.AimCoordinator;
 import com.semlimites.weapons.Sight;
@@ -156,7 +157,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final Vector3 projected = new Vector3();
     private final Ray ray = new Ray();
 
-    private HudLayout layout = HudLayout.of(1280f, 720f);
+    private HudLayout layout = HudLayout.of(1280f, 720f, HudCustomStore.load());
     private final HudInput input = new HudInput(layout);
     private final MobileHud mobileHud = new MobileHud();
     private final float[] flashS = new float[ButtonId.values().length];
@@ -194,15 +195,18 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private float elapsed;
     private LocomotionMachine.State lastState;
     private float jumpMaxFootM = -1f;
+    private float runBlendS, legBackS, crouchS;
     private float lastJumpMaxFootM = 0f;
 
     private static final class Popup {
         final String text;
         final Vector3 at;
+        final boolean head;
         float timeS = POPUP_S;
-        Popup(String text, Vector3 at) {
+        Popup(String text, Vector3 at, boolean head) {
             this.text = text;
             this.at = new Vector3(at);
+            this.head = head;
         }
     }
 
@@ -249,6 +253,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         AimSettingsStore.load(sensitivity);
         this.game = game;
         this.rig = new ShoulderCameraRig(cam, colliders);
+        weapon.setInfinite(true);                 // treino: munição infinita
         CharacterAssets assets = CharacterAssets.get();          // carrega uma vez, reutilizado
         sm = new SceneManager(80);
         sm.camera = cam;
@@ -353,7 +358,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         cam.viewportHeight = height;
         cam.update();
         hudCam.setToOrtho(false, width, height);
-        layout = HudLayout.of(width, height);
+        layout = HudLayout.of(width, height, HudCustomStore.load());
         input.resize(layout);
     }
 
@@ -386,7 +391,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         aimCtrl.update(dt, Gdx.graphics.getHeight(), sensitivity, aimingNow, sight.sensitivity, WEAPON_CAT, firingNow);
         float yaw0 = rig.yawDeg(), pitch0 = rig.pitchDeg();
         float[] look = {aimCtrl.yawDeg(), aimCtrl.pitchDeg()};
-        Vector3 torso = bones.get("Spine1");
+        // alvo do ímã: o abdômen (osso Spine), não o peito (Spine1)
+        Vector3 torso = bones.get("Spine");
         if (torso == null) torso = botTorsoFallback;
         AimCoordinator.Result ar = coordinator.update(dt, aimMode, aimingNow && sight.optic, yaw0, pitch0,
                 look[0], look[1], firingNow, pressedNow, torso, true, colliders, shoulderOrigin, RANGE_M, sight.magnification);
@@ -407,8 +413,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             fireShot();
         }
         updateGrenadeHold(dt);
-        // mirando ou atirando: o corpo gira para a câmera (o tiro sai da mira, então o corpo acompanha)
-        moveAndAnimate(dt, runOn(), canRun, aiming || firing);
+        // só atirando o corpo gira para a câmera (o tiro sai da mira). Mirar sozinho não gira o corpo: a tela gira livre.
+        moveAndAnimate(dt, runOn(), canRun, firing);
         updateGrenades(dt);
         recoil.update(dt, weapon.spec().recoil);
         fx.update(dt);
@@ -636,6 +642,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         player.setPlacement(playerPos.x, playerPos.z, ground.bodyYawDeg());
         rig.forward(tmp);                                   // direção 3D da mira (com a inclinação da câmera)
         player.setAimPose(aimBlendS, tmp);
+        // poses do corpo: corrida com a arma, pernas no salto e agachar (transições suaves)
+        runBlendS += ((loco.state() == LocomotionMachine.State.RUN ? 1f : 0f) - runBlendS) * (1f - (float) Math.exp(-8f * dt));
+        legBackS += ((loco.state() == LocomotionMachine.State.JUMP ? 1f : 0f) - legBackS) * (1f - (float) Math.exp(-14f * dt));
+        crouchS += ((posture.stance() == Posture.Stance.CROUCH ? 1f : 0f) - crouchS) * (1f - (float) Math.exp(-8f * dt));
+        player.setRunBlend(runBlendS);
+        player.setLegPose(legBackS, crouchS);
         player.setRecoil(recoil.pitchDeg(), recoil.backM());
         player.setHop(loco.hopHeightM());                   // salto procedural: sem clipe, os pés continuam no chão + altura
         player.update(dt, true);
@@ -688,8 +700,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             impact = ShotEffects.Impact.WALL;
         } else if (r.kind == ShotResolver.Kind.BODY) {
             float damage = bot.hit(weapon.spec().damage, r.region);
-            popups.add(new Popup(r.region.label + " -" + (int) damage, r.point));
-            lastInfo = "ULTIMO: " + r.region.label + " -" + (int) damage;
+            popups.add(new Popup("-" + (int) damage, r.point, r.region == BodyRegion.HEAD));
+            lastInfo = "ULTIMO: -" + (int) damage;     // sem o nome da região: o dano aparece sobre o alvo
             impact = ShotEffects.Impact.BODY;
         } else if (r.kind == ShotResolver.Kind.WORLD) {
             lastInfo = "PAREDE";
@@ -999,7 +1011,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             Popup p = popups.get(i);
             projected.set(p.at);
             cam.project(projected);
-            font.setColor(1f, 0.9f, 0.2f, Math.min(1f, p.timeS / POPUP_S * 2f));
+            float a = Math.min(1f, p.timeS / POPUP_S * 2f);
+            if (p.head) font.setColor(1f, 0.15f, 0.15f, a);    // cabeça: vermelho
+            else font.setColor(1f, 0.9f, 0.2f, a);             // corpo: amarelo
             font.draw(batch, p.text, projected.x, h - projected.y);
         }
         batch.end();

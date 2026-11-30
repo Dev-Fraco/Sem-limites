@@ -233,6 +233,7 @@ public final class CharacterRig {
         inst.calculateTransforms();
         // IK depois da animação e antes de fixar os pés: os braços seguem a arma, o resto segue o clipe
         if (hold != null) applyHold();
+        applyLegs();
         if (lying) rootY = frontmostZ() + LYING_CLEARANCE_M;
         else if (planted) rootY = -lowestFootY() + hopM;
         applyRoot();
@@ -383,6 +384,18 @@ public final class CharacterRig {
     private final Vector3 aimDirModel = new Vector3(0f, 0f, 1f);
     /** Recuo do disparo: cano sobe (graus) e arma recua (m). Zero fora do disparo. */
     private float recoilPitchDeg, recoilBackM;
+    /** Corrida com a arma: 0 = pega normal, 1 = arma apontada para cima, empunhadura na altura da cintura. */
+    private float runBlend;
+    /** Pernas no salto (inclinadas para trás): 0 = normal, 1 = totalmente inclinadas. */
+    private float legBackBlend;
+    /** Agachar: 0 = em pé, 1 = agachado (coxas para a frente, joelhos dobrados). */
+    private float crouchBlend;
+    /** Empunhadura direita na corrida, relativa ao ombro (m): um pouco à frente e abaixo da cintura. */
+    static final Vector3 RUN_GRIP_OFFSET = new Vector3(-0.05f, -0.40f, 0.30f);
+    /** Cano para cima no modelo (corrida). */
+    static final Vector3 UP_MODEL = new Vector3(0f, 1f, 0f);
+    /** Inclinação das coxas no salto (graus, para trás) e a flexão de agachar (coxa e perna, graus). */
+    static final float LEG_BACK_DEG = 35f, CROUCH_THIGH_DEG = 40f, CROUCH_SHIN_DEG = -70f;
     static final float AIM_FOREGRIP_M = 0.18f;
     static final float SHOULDER_STOCK_UP_M = 0.09f;
     static final float SHOULDER_STOCK_BACK_M = 0.03f;
@@ -399,6 +412,17 @@ public final class CharacterRig {
         aimBlend = MathUtils.clamp(blend, 0f, 1f);
         Matrix4 inv = new Matrix4(inst.transform).inv();
         aimDirModel.set(aimDirWorld).rot(inv).nor();
+    }
+
+    /** Corrida com a arma: {@code blend} de 0 (pega normal) a 1 (cano para cima, empunhadura na cintura). */
+    public void setRunBlend(float blend) {
+        runBlend = MathUtils.clamp(blend, 0f, 1f);
+    }
+
+    /** Pernas: {@code legBack} inclina as coxas para trás (salto); {@code crouch} dobra as pernas (agachar). De 0 a 1. */
+    public void setLegPose(float legBack, float crouch) {
+        legBackBlend = MathUtils.clamp(legBack, 0f, 1f);
+        crouchBlend = MathUtils.clamp(crouch, 0f, 1f);
     }
 
     /** Recuo do disparo (cano sobe em graus; arma recua em metros). Zero para remover. */
@@ -435,6 +459,11 @@ public final class CharacterRig {
         // cano e empunhadura da pega: baixa (blend 0) ou no ombro (blend 1), com recuo por cima
         Vector3 barrelModel = new Vector3(hold.barrelDirModel).nor();
         Vector3 grip = new Vector3(gripLow);
+        if (runBlend > 0f) {
+            // corrida: cano para cima e a empunhadura na cintura, à frente do corpo
+            barrelModel.lerp(UP_MODEL, runBlend).nor();
+            grip.lerp(new Vector3(shoulder).add(RUN_GRIP_OFFSET), runBlend);
+        }
         if (aimBlend > 0f) {
             Vector3 dAim = aimDirModel;
             barrelModel.scl(1f - aimBlend).mulAdd(dAim, aimBlend).nor();
@@ -466,6 +495,26 @@ public final class CharacterRig {
         Vector3 punhoEsq = new Vector3(foreGrip).mulAdd(dedos, -0.095f);
         solveArm("Left", punhoEsq, LEFT_POLE, null, dedos, new Vector3(barrel).scl(-1f));
         applyFingers(hold);
+        inst.calculateTransforms();
+    }
+
+    /**
+     * Pernas: coxas para trás no salto e flexão ao agachar, como rotações locais sobre o osso. O clipe reescreve os
+     * ossos a cada quadro, então isto não acumula entre quadros.
+     */
+    private void applyLegs() {
+        if (legBackBlend <= 0f && crouchBlend <= 0f) return;
+        for (String side : new String[]{"Left", "Right"}) {
+            Node thigh = inst.getNode(side + "UpLeg");
+            Node shin = inst.getNode(side + "Leg");
+            if (thigh == null || shin == null) continue;
+            float thighDeg = -LEG_BACK_DEG * legBackBlend + CROUCH_THIGH_DEG * crouchBlend;
+            float shinDeg = CROUCH_SHIN_DEG * crouchBlend;
+            thigh.rotation.mul(new Quaternion(Vector3.X, thighDeg));
+            thigh.localTransform.set(thigh.translation, thigh.rotation, thigh.scale);   // a matriz local é a que vale
+            shin.rotation.mul(new Quaternion(Vector3.X, shinDeg));
+            shin.localTransform.set(shin.translation, shin.rotation, shin.scale);
+        }
         inst.calculateTransforms();
     }
 

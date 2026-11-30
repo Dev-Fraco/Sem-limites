@@ -41,7 +41,7 @@ public class LobbyScreen extends ScreenAdapter {
                 if (AVAILABLE[i] && buttons[i].contains(touch.x, touch.y)) {
                     if (i == TRAINING) game.showTraining();
                     else if (i == ARENA) game.showAimArena();
-                    else if (i == SETTINGS) game.showAimSettings();
+                    else if (i == SETTINGS) game.showSettingsMenu();
                     return true;
                 }
             }

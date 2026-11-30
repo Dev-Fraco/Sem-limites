@@ -11,15 +11,15 @@ public class CameraTuning {
     // Shoulder framing: positive side offset places the camera to the character's right.
     public float shoulderOffset = 0.42f;
     public float aimShoulderOffset = 0.24f;
-    public float targetHeight = 1.42f;
-    public float aimTargetHeight = 1.47f;
+    public float targetHeight = 2.80f;      // pivô a 2,80 m do chão (pedido: o mesmo ao atirar)
+    public float aimTargetHeight = 2.80f;
 
     // Distance from the character pivot to camera.
-    public float followDistance = 3.55f;
-    public float aimDistance = 2.90f;
-    public float scope2xDistance = 2.70f;
-    public float scope4xDistance = 2.55f;
-    public float sniperDistance = 2.45f;
+    public float followDistance = 2.20f;    // câmera mais perto do personagem (antes 3,55)
+    public float aimDistance = 1.80f;
+    public float scope2xDistance = 1.67f;
+    public float scope4xDistance = 1.58f;
+    public float sniperDistance = 1.52f;
     public float minimumDistance = 0.48f;
 
     // Pitch convention: negative = look upward; positive = look downward.

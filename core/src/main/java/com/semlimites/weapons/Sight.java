@@ -10,12 +10,12 @@ import com.semlimites.input.Sensitivity;
  * e testadas, e entram quando houver itens de mira.
  */
 public enum Sight {
-    NONE("sem ampliação", 60f, 1f, Reticle.CROSS, false, Sensitivity.Category.GERAL),
-    RED_DOT("ponto vermelho", 60f, 1f, Reticle.DOT, true, Sensitivity.Category.PONTO_VERMELHO),
-    HOLO("holográfica", 58f, 1f, Reticle.RING_DOT, true, Sensitivity.Category.PONTO_VERMELHO),
+    NONE("sem ampliação", 60f, 1f, Reticle.CROSS, false, Sensitivity.Category.SEM_MIRA),
+    RED_DOT("ponto vermelho", 60f, 1f, Reticle.DOT, true, Sensitivity.Category.SEM_MIRA),
+    HOLO("holográfica", 58f, 1f, Reticle.RING_DOT, true, Sensitivity.Category.SEM_MIRA),
     X2("mira 2x", 34f, 2f, Reticle.CROSS_TICKS, true, Sensitivity.Category.MIRA_2X),
     X4("mira 4x", 17f, 4f, Reticle.CROSS_TICKS, true, Sensitivity.Category.MIRA_4X),
-    SNIPER("sniper", 9f, 8f, Reticle.SCOPE, true, Sensitivity.Category.SNIPER);
+    SNIPER("sniper", 9f, 8f, Reticle.SCOPE, true, Sensitivity.Category.MIRA_8X);
 
     /** Formato da retícula. */
     public enum Reticle { CROSS, DOT, RING_DOT, CROSS_TICKS, SCOPE }

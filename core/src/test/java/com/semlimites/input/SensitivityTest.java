@@ -1,6 +1,5 @@
 package com.semlimites.input;
 
-import com.semlimites.weapons.WeaponCatalog;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,24 +7,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SensitivityTest {
     @Test
-    void padroesSaoOsDoSistemaEnviado() {
+    void padroes() {
         Sensitivity s = new Sensitivity();
         assertEquals(1f, s.multiplier(Sensitivity.Category.GERAL), 1e-6f);
-        assertEquals(0.8f, s.multiplier(Sensitivity.Category.PONTO_VERMELHO), 1e-6f);
+        assertEquals(1f, s.multiplier(Sensitivity.Category.SEM_MIRA), 1e-6f);
         assertEquals(0.6f, s.multiplier(Sensitivity.Category.MIRA_2X), 1e-6f);
         assertEquals(0.35f, s.multiplier(Sensitivity.Category.MIRA_4X), 1e-6f);
-        assertEquals(1f, s.horizontal, 1e-6f);
-        assertEquals(0.85f, s.vertical, 1e-6f);
-        assertEquals(0.35f, s.smoothing, 1e-6f);
-        assertEquals(0.8f, s.weaponCategory(WeaponCatalog.Category.PRECISAO), 1e-6f);
-        assertEquals(1f, s.weaponCategory(WeaponCatalog.Category.FUZIL), 1e-6f);
+        assertEquals(0.3f, s.multiplier(Sensitivity.Category.MIRA_8X), 1e-6f);
+        assertEquals(1f, s.fireX, 1e-6f);
+        assertEquals(1f, s.fireY, 1e-6f);
     }
 
     @Test
-    void itensTemOsMesmosNomesESeusIndices() {
-        assertEquals(16, Sensitivity.NAMES.length);
-        assertEquals("Abertura AKM", Sensitivity.NAMES[Sensitivity.ITEM_ABERTURA_0]);
-        assertEquals("Abertura MAGNUM 357", Sensitivity.NAMES[Sensitivity.ITEM_ABERTURA_0 + 8]);
+    void itensDaTela() {
+        assertEquals(7, Sensitivity.NAMES.length);
+        assertEquals("Sensibilidade de movimento", Sensitivity.NAMES[Sensitivity.ITEM_GERAL]);
         assertEquals("Sensi X (ao atirar)", Sensitivity.NAMES[Sensitivity.ITEM_SENSI_X]);
         assertEquals("Sensi Y (ao atirar)", Sensitivity.NAMES[Sensitivity.ITEM_SENSI_Y]);
     }
@@ -33,12 +29,12 @@ class SensitivityTest {
     @Test
     void itemLeEEscreveNaCategoriaCerta() {
         Sensitivity s = new Sensitivity();
-        s.set(2, 0.9f);
+        s.set(2, 0.9f);                                     // "2x"
         assertEquals(0.9f, s.multiplier(Sensitivity.Category.MIRA_2X), 1e-6f);
+        s.set(4, 0.5f);                                     // "8x"
+        assertEquals(0.5f, s.multiplier(Sensitivity.Category.MIRA_8X), 1e-6f);
         s.set(Sensitivity.ITEM_SENSI_X, 1.5f);
         assertEquals(1.5f, s.fireX, 1e-6f);
-        s.set(Sensitivity.ITEM_ABERTURA_0 + 6, 0.5f);
-        assertEquals(0.5f, s.openPct(6), 1e-6f, "abertura da AWM (índice 6)");
     }
 
     @Test
