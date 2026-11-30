@@ -29,8 +29,8 @@ import com.semlimites.anim.LocomotionMachine;
 import com.semlimites.camera.AimZoom;
 import com.semlimites.anim.GroundMovement;
 import com.semlimites.camera.BodyFacing;
-import com.semlimites.camera.CameraCollision;
-import com.semlimites.camera.ThirdPersonRig;
+import com.semlimites.camera.CameraAimProfile;
+import com.semlimites.camera.ShoulderCameraRig;
 import com.semlimites.character.CharacterAssets;
 import com.semlimites.character.CharacterRig;
 import com.semlimites.combat.BodyRegion;
@@ -118,11 +118,11 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final List<Model> roomModels = new ArrayList<>();
     private final Colliders colliders = new Colliders();
     private final CircleMover mover = new CircleMover(0.35f);
-    private final CameraCollision cameraCollision = new CameraCollision();
-    private final ThirdPersonRig rig = new ThirdPersonRig();
+    /** Câmera de ombro do pacote (SEM LIMITES Camera): pivô, colisão, perfis de mira e FOV. */
+    private final ShoulderCameraRig rig;
+    private int recoilSide = 1;   // deriva lateral do recuo alterna de lado a cada tiro
     /** Movimento no chão com giro (ver GroundMovement): o corpo gira para a direção do movimento e só anda para frente. */
     private final GroundMovement ground = new GroundMovement(0f);
-    private final AimZoom aimZoom = new AimZoom();
     private final Posture posture = new Posture();
     private final PlayerVitals vitals = new PlayerVitals();
     private final Inventory inv = new Inventory();
@@ -145,7 +145,6 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     /** Posição inicial do jogador: ao lado da linha de tiro, para não esconder o bot atrás de si. */
     private final Vector3 playerPos = new Vector3(-2f, 0f, -4f);
     private final Vector3 before = new Vector3();
-    private final Vector3 pivot = new Vector3();
     private final Vector3 camPos = new Vector3();
     private final Vector3 shoulderOrigin = new Vector3();
     private final Vector3 fwd = new Vector3();
@@ -249,6 +248,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     public CharacterTrainingScreen(Navigator game) {
         AimSettingsStore.load(sensitivity);
         this.game = game;
+        this.rig = new ShoulderCameraRig(cam, colliders);
         CharacterAssets assets = CharacterAssets.get();          // carrega uma vez, reutilizado
         sm = new SceneManager(80);
         sm.camera = cam;
@@ -376,6 +376,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         // arrasto da câmera deste quadro (acumulado pelos toques desde o quadro anterior)
         // mira: sensibilidade pela categoria em uso; a assistência (AimAssist, sem alterações) corrige a orientação
         boolean aimingNow = aimOn() && !input.isModal();
+        rig.setAimProfile(aimingNow ? ShoulderCameraRig.profileFor(sight) : CameraAimProfile.GENERAL);
         boolean firingNow = held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing();
         boolean pressedNow = firingNow && !firedLastFrame;
         firedLastFrame = firingNow;
@@ -408,10 +409,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         updateGrenadeHold(dt);
         // mirando ou atirando: o corpo gira para a câmera (o tiro sai da mira, então o corpo acompanha)
         moveAndAnimate(dt, runOn(), canRun, aiming || firing);
-        aimZoom.updateTo(dt, aiming ? sight.fovAimDeg : AimZoom.FOV_NORMAL_DEG);
         updateGrenades(dt);
         recoil.update(dt, weapon.spec().recoil);
-        rig.setKick(recoil.pitchDeg(), recoil.yawDeg());
         fx.update(dt);
         updateCamera(dt);
 
@@ -651,24 +650,19 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     }
 
     private void updateCamera(float dt) {
-        pivot.set(playerPos).add(0f, posture.eyeM(), 0f);
-        rig.forward(fwd);
-        // câmera sobre o ombro direito: o deslocamento usa a direita da CÂMERA, não a do corpo. Assim, o personagem
-        // girar para o lado do movimento não faz a câmera orbitar em volta dele; só o giro da câmera a move.
-        rig.rightFlat(camRight);
-        rig.aimOrigin(pivot, camRight, shoulderOrigin);
-        float dist = cameraCollision.resolve(dt, shoulderOrigin, fwd, rig.distanceM(), colliders);
-        rig.cameraPosition(shoulderOrigin, dist, camPos);
-        cam.position.set(camPos);
-        cam.direction.set(fwd);
-        cam.up.set(0f, 1f, 0f);
-        cam.fieldOfView = aimZoom.fovDeg();
+        // a câmera de ombro (pacote) lê o personagem e o analógico: pivô, colisão, FOV e balanço vêm dela
+        boolean modal = input.isModal();
+        rig.update(dt, playerPos, ground.bodyYawDeg(),
+                modal ? 0f : input.joyX(), modal ? 0f : input.joyY(), ground.running());
+        rig.cameraPosition(camPos);
+        fwd.set(cam.direction);
+        shoulderOrigin.set(camPos);
         if (inspectOn) {                                       // inspeção de pose (teste): câmera livre, sem efeito no jogo
             cam.position.set(inspectFrom);
             cam.lookAt(inspectTo);
             cam.up.set(0f, 1f, 0f);
+            cam.update();
         }
-        cam.update();
     }
 
     /** Frente e direita horizontais do corpo (mesma convenção de ThirdPersonRig e BodyFacing). */
@@ -705,6 +699,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             impact = ShotEffects.Impact.NONE;
         }
         recoil.onShot(weapon.spec().recoil);
+        recoilSide = -recoilSide;                       // a deriva lateral alterna de lado
+        rig.addRecoil(weapon.spec().recoil.verticalDeg, recoilSide * weapon.spec().recoil.horizontalDeg);
         fx.spawn(muzzleTmp, end, impact);
     }
 
@@ -836,11 +832,19 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         rig.rotate(BodyFacing.shortestDeltaDeg(rig.yawDeg(), yawDeg), 0f);
     }
 
+    /**
+     * Teste de fumaça: deixa a câmera convergir para a orientação alvo (0,5 s de quadros reais). Com dt zero, a câmera
+     * de ombro não se move e a posição usada para mirar fica desatualizada.
+     */
+    private void settleCamera() {
+        for (int i = 0; i < 30; i++) updateCamera(1f / 60f);
+    }
+
     /** Teste de fumaça: posiciona o jogador e gira a câmera até um yaw. */
     public void smokePlace(float x, float z, float yawDeg) {
         playerPos.set(x, 0f, z);
         rig.rotate(BodyFacing.shortestDeltaDeg(rig.yawDeg(), yawDeg), 0f);
-        updateCamera(0f);
+        settleCamera();
     }
 
     /** Teste de fumaça: dá itens ao jogador (kits, granadas, paredes) e munição à reserva. */
@@ -862,14 +866,14 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 : botRig.node("Spine1").globalTransform.getTranslation(new Vector3()).mul(botRig.inst.transform);
         if (torso == null) return;
         for (int i = 0; i < 4; i++) {
-            updateCamera(0f);
+            settleCamera();
             float dx = torso.x - camPos.x, dz = torso.z - camPos.z;
             float targetYaw = MathUtils.atan2(dx, dz) * MathUtils.radiansToDegrees;
             float dist = (float) Math.sqrt(dx * dx + dz * dz);
             float targetPitch = MathUtils.atan2(camPos.y - torso.y, dist) * MathUtils.radiansToDegrees;
             rig.rotate(BodyFacing.shortestDeltaDeg(rig.yawDeg(), targetYaw), targetPitch - rig.pitchDeg());
         }
-        updateCamera(0f);
+        settleCamera();
     }
 
     /** Teste de fumaça: um tiro (passa pelo mesmo caminho de cadência e munição). */
@@ -885,7 +889,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         return "estado=" + loco.state() + " clipe=" + loco.clipName() + " modo=" + player.mode()
                 + " jogador=(" + f(playerPos.x) + "," + f(playerPos.z) + ") pés_mundo_y=" + f(player.lowestFootY() + player.rootYValue())
                 + " | corpo_yaw=" + f(ground.bodyYawDeg()) + " camera_yaw=" + f(rig.yawDeg()) + " camera_pitch=" + f(rig.pitchDeg())
-                + " camera_dist=" + f(cameraCollision.currentM()) + " fov=" + f(cam.fieldOfView)
+                + " camera_dist=" + f(rig.armLengthM()) + " fov=" + f(cam.fieldOfView)
                 + " correr=" + runOn() + " mirar=" + aimOn()
                 + " postura=" + posture.stance() + " joystick=(" + f(input.joyX()) + "," + f(input.joyY()) + ")"
                 + " mao_dir_erro_m=" + String.format(Locale.ROOT, "%.4f", player.holdReport().rightErrM)

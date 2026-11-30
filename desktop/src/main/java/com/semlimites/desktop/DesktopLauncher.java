@@ -312,7 +312,7 @@ public final class DesktopLauncher {
                     case 4: // parado: arrasto para BAIXO, 40 quadros de -10 px (volta e limita em -40)
                         if (cframes == 1) cam(tr, "04 inicio: parado, arrastar para baixo");
                         tr.smokeDrag(0f, -10f);
-                        if (cframes >= 40) { cam(tr, "04 fim: camera_pitch aumenta (olha para baixo), limitado a 80"); next(); }
+                        if (cframes >= 40) { cam(tr, "04 fim: camera_pitch aumenta (olha para baixo), limitado a 48"); next(); }
                         break;
                     case 5: // parado: analógico para a direita da câmera (deve andar para a direita da tela)
                         if (cframes == 1) { tr.smokeJoystick(1f, 0f); cam(tr, "05 inicio: analogico direita, parado"); }
