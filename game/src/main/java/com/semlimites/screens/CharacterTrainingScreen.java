@@ -27,6 +27,7 @@ import com.badlogic.gdx.math.collision.Ray;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.semlimites.anim.LocomotionMachine;
+import com.semlimites.camera.BodyFacing;
 import com.semlimites.camera.CameraCollision;
 import com.semlimites.camera.ThirdPersonRig;
 import com.semlimites.character.CharacterAssets;
@@ -35,6 +36,7 @@ import com.semlimites.combat.BodyRegion;
 import com.semlimites.combat.Capsule;
 import com.semlimites.combat.ShotResolver;
 import com.semlimites.combat.SkeletonLayout;
+import com.semlimites.input.LookDrag;
 import com.semlimites.input.VirtualJoystick;
 import com.semlimites.training.TrainingBot;
 import com.semlimites.weapons.HoldPose;
@@ -63,6 +65,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     static final float ARENA_HALF_M = 28f;
     static final float BOT_Z_M = 20f;
     static final float LOOK_SENS = 0.18f;
+    /** Ponteiro usado pelo teste de fumaça para arrastar a câmera (não é um dedo real). */
+    private static final int SMOKE_POINTER = 4242;
+    private static final int NO_POINTER = -1;
     static final float POPUP_S = 1.2f;
     static final float RANGE_M = 150f;
 
@@ -81,6 +86,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final CircleMover mover = new CircleMover(0.35f);
     private final CameraCollision cameraCollision = new CameraCollision();
     private final ThirdPersonRig rig = new ThirdPersonRig();
+    /** Corpo do jogador: gira com a câmera só enquanto o botão CORRER estiver pressionado. */
+    private final BodyFacing body = new BodyFacing(0f);
+    private final LookDrag look = new LookDrag();
     private final VirtualJoystick joystick = new VirtualJoystick(110f, 0.15f);
     private final WeaponState weapon = new WeaponState(WeaponSpec.trainingRifle());
     private final TrainingBot bot = new TrainingBot();
@@ -98,8 +106,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final Vector3 pivot = new Vector3();
     private final Vector3 camPos = new Vector3();
     private final Vector3 fwd = new Vector3();
-    private final Vector3 right = new Vector3();
-    private final Vector3 flatFwd = new Vector3();
+    private final Vector3 camRight = new Vector3();
+    private final Vector3 camFwd = new Vector3();
+    private final Vector3 bodyFwd = new Vector3();
+    private final Vector3 bodyRight = new Vector3();
     private final Vector3 vel = new Vector3();
     private final Vector3 projected = new Vector3();
     private final Ray ray = new Ray();
@@ -107,16 +117,18 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final Rectangle backBtn = new Rectangle();
     private final Rectangle fireBtn = new Rectangle();
     private final Rectangle reloadBtn = new Rectangle();
+    private final Rectangle sprintBtn = new Rectangle();
     private final Rectangle jumpBtn = new Rectangle();
     private final Vector2 joyCenter = new Vector2();
     private final Vector2 joyKnob = new Vector2();
 
-    private int joyPointer = -1, lookPointer = -1, firePointer = -1;
-    private float lookLastX, lookLastY;
+    private int joyPointer = NO_POINTER, sprintPointer = NO_POINTER, firePointer = NO_POINTER;
     private boolean jumpRequested;
     /** Entrada simulada (teste de fumaça): substitui o analógico real enquanto ativa. */
     private boolean smokeActive;
     private float smokeX, smokeY;
+    /** Botão CORRER simulado (teste de fumaça). */
+    private boolean smokeSprint;
 
     private final Array<Popup> popups = new Array<>();
     private String lastInfo = "";
@@ -157,15 +169,17 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 weapon.startReload();
                 return true;
             }
-            if (x < Gdx.graphics.getWidth() * 0.5f && joyPointer == -1) {
+            if (sprintBtn.contains(x, sy) && sprintPointer == NO_POINTER) {
+                sprintPointer = pointer;
+                return true;
+            }
+            if (x < Gdx.graphics.getWidth() * 0.5f && joyPointer == NO_POINTER) {
                 joyPointer = pointer;
                 joyCenter.set(x, sy);
                 return true;
             }
-            if (x >= Gdx.graphics.getWidth() * 0.5f && lookPointer == -1) {
-                lookPointer = pointer;
-                lookLastX = x;
-                lookLastY = sy;
+            if (x >= Gdx.graphics.getWidth() * 0.5f) {
+                look.start(pointer, x, sy);     // ignorado se outro dedo já estiver arrastando a câmera
             }
             return true;
         }
@@ -176,10 +190,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             if (pointer == joyPointer) {
                 joyKnob.set(x, sy);
                 joystick.setOffset(x - joyCenter.x, sy - joyCenter.y);
-            } else if (pointer == lookPointer) {
-                rig.rotate((x - lookLastX) * LOOK_SENS, -(sy - lookLastY) * LOOK_SENS);
-                lookLastX = x;
-                lookLastY = sy;
+            } else if (look.drag(pointer, x, sy, LOOK_SENS)) {
+                rig.rotate(look.yawDeltaDeg(), look.pitchDeltaDeg());
+                look.consumeDeltas();
             }
             return true;
         }
@@ -187,11 +200,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         @Override
         public boolean touchUp(int x, int y, int pointer, int button) {
             if (pointer == joyPointer) {
-                joyPointer = -1;
+                joyPointer = NO_POINTER;
                 joystick.reset();
             }
-            if (pointer == lookPointer) lookPointer = -1;
-            if (pointer == firePointer) firePointer = -1;
+            look.end(pointer);
+            if (pointer == sprintPointer) sprintPointer = NO_POINTER;
+            if (pointer == firePointer) firePointer = NO_POINTER;
             return true;
         }
     };
@@ -273,6 +287,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         fireBtn.set(width - 180f, 40f, 130f, 130f);
         jumpBtn.set(width - 330f, 40f, 120f, 120f);
         reloadBtn.set(width - 180f, 200f, 130f, 60f);
+        sprintBtn.set(width - 330f, 200f, 120f, 60f);
         backBtn.set(20f, height - 72f, 170f, 52f);
     }
 
@@ -305,19 +320,28 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         drawHud();
     }
 
-    /** Analógico → velocidade no mundo (relativa à câmera) → colisão → estado de locomoção → clipe. */
+    /** Botão CORRER pressionado (ou teste de fumaça). A corrida depende deste estado, não da velocidade do analógico. */
+    private boolean sprintHeld() {
+        return smokeSprint || sprintPointer != NO_POINTER;
+    }
+
+    /**
+     * Analógico → velocidade no mundo (relativa à câmera) → colisão → estado de locomoção → clipe.
+     * O corpo gira para a câmera só com o botão CORRER ({@link BodyFacing}). A locomoção (andar, strafe) é lida em
+     * relação ao corpo, então o clipe sempre corresponde ao movimento que aparece na tela.
+     */
     private void moveAndAnimate(float dt) {
-        rig.forwardFlat(flatFwd);
-        rig.rightFlat(right);
+        rig.forwardFlat(camFwd);
+        rig.rightFlat(camRight);
         float jx = smokeActive ? smokeX : joystick.x();
         float jy = smokeActive ? smokeY : joystick.y();
         float mag = (float) Math.sqrt(jx * jx + jy * jy);
-        boolean running = mag >= 0.9f;
+        boolean sprint = sprintHeld();
         // strafe (lateral) anda na velocidade de caminhada: o clipe strafe foi feito nessa velocidade
         boolean lateralIntent = Math.abs(jx) > Math.abs(jy) * 1.5f;
-        if (lateralIntent) running = false;
+        boolean running = sprint && !lateralIntent;
         float speed = (running ? RUN_MS : WALK_MS) * Math.min(1f, mag);
-        vel.set(right).scl(jx * speed).mulAdd(flatFwd, jy * speed);
+        vel.set(camRight).scl(jx * speed).mulAdd(camFwd, jy * speed);
         before.set(playerPos);
         if (mag > 0.01f) {
             mover.move(playerPos, vel.x * dt, vel.z * dt, colliders);
@@ -326,8 +350,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         playerPos.z = MathUtils.clamp(playerPos.z, -ARENA_HALF_M, ARENA_HALF_M);
         float dx = (playerPos.x - before.x) / Math.max(dt, 1e-4f);
         float dz = (playerPos.z - before.z) / Math.max(dt, 1e-4f);
-        float forwardMs = dx * flatFwd.x + dz * flatFwd.z;
-        float lateralMs = dx * right.x + dz * right.z;
+
+        body.update(dt, rig.yawDeg(), sprint);
+        body.forwardFlat(bodyFwd);
+        body.rightFlat(bodyRight);
+        float forwardMs = dx * bodyFwd.x + dz * bodyFwd.z;
+        float lateralMs = dx * bodyRight.x + dz * bodyRight.z;
 
         boolean jump = jumpRequested;
         jumpRequested = false;
@@ -341,7 +369,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         } else {
             player.playClip(clip, loco.playbackSpeed(), 0.2f);
         }
-        player.setPlacement(playerPos.x, playerPos.z, rig.yawDeg());
+        player.setPlacement(playerPos.x, playerPos.z, body.yawDeg());
         player.update(dt, loco.state() != LocomotionMachine.State.JUMP);
         if (loco.state() == LocomotionMachine.State.JUMP) {
             float footWorld = player.lowestFootY() + player.rootYValue();
@@ -386,20 +414,59 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         smokeY = y;
     }
 
-    /** Teste de fumaça: aponta a câmera para o tronco do bot (mesma rotação que o jogador usa). */
+    /**
+     * Teste de fumaça: aponta a câmera para o tronco do bot. A câmera orbita o pivô, então a origem do raio muda
+     * com o yaw: a mira é refeita algumas vezes, cada uma com a posição da câmera já girada.
+     */
     public void smokeAimAtBot() {
         Vector3 torso = botRig.node("Spine1") == null ? null
                 : botRig.node("Spine1").globalTransform.getTranslation(new Vector3()).mul(botRig.inst.transform);
         if (torso == null) return;
-        float dx = torso.x - camPos.x, dz = torso.z - camPos.z;
-        float targetYaw = MathUtils.atan2(dx, dz) * MathUtils.radiansToDegrees;
-        float dist = (float) Math.sqrt(dx * dx + dz * dz);
-        float targetPitch = MathUtils.atan2(camPos.y - torso.y, dist) * MathUtils.radiansToDegrees;
-        float dYaw = targetYaw - rig.yawDeg();
-        if (dYaw > 180f) dYaw -= 360f;
-        if (dYaw < -180f) dYaw += 360f;
-        rig.rotate(dYaw, targetPitch - rig.pitchDeg());
+        for (int i = 0; i < 4; i++) {
+            updateCamera(0f);
+            float dx = torso.x - camPos.x, dz = torso.z - camPos.z;
+            float targetYaw = MathUtils.atan2(dx, dz) * MathUtils.radiansToDegrees;
+            float dist = (float) Math.sqrt(dx * dx + dz * dz);
+            float targetPitch = MathUtils.atan2(camPos.y - torso.y, dist) * MathUtils.radiansToDegrees;
+            rig.rotate(BodyFacing.shortestDeltaDeg(rig.yawDeg(), targetYaw), targetPitch - rig.pitchDeg());
+        }
         updateCamera(0f);
+    }
+
+    /**
+     * Teste de fumaça: um arrasto da câmera de (0,0) até (dxPx, dyPx), pelo mesmo {@link LookDrag} do toque.
+     * Y para cima, como no toque.
+     */
+    public void smokeDrag(float dxPx, float dyPx) {
+        if (!look.start(SMOKE_POINTER, 0f, 0f)) return;   // um dedo real já está arrastando a câmera
+        look.drag(SMOKE_POINTER, dxPx, dyPx, LOOK_SENS);
+        rig.rotate(look.yawDeltaDeg(), look.pitchDeltaDeg());
+        look.end(SMOKE_POINTER);
+    }
+
+    /** Teste de fumaça: posiciona o jogador e gira a câmera até um yaw (sem passar pela animação). */
+    public void smokePlace(float x, float z, float yawDeg) {
+        playerPos.set(x, 0f, z);
+        rig.rotate(BodyFacing.shortestDeltaDeg(rig.yawDeg(), yawDeg), 0f);
+        updateCamera(0f);
+    }
+
+    /** Teste de fumaça: volta a usar o analógico e os botões reais (desliga a entrada simulada). */
+    public void smokeRealInput() {
+        smokeActive = false;
+        smokeSprint = false;
+    }
+
+    /** Teste de fumaça: eventos de toque com ponteiro explícito, pelos mesmos handlers do jogo (coordenadas de tela). */
+    public void smokeTouchDown(int pointer, int x, int y) { input.touchDown(x, y, pointer, 0); }
+
+    public void smokeTouchDragged(int pointer, int x, int y) { input.touchDragged(x, y, pointer); }
+
+    public void smokeTouchUp(int pointer, int x, int y) { input.touchUp(x, y, pointer, 0); }
+
+    /** Teste de fumaça: botão CORRER pressionado ou solto. */
+    public void smokeSprint(boolean on) {
+        smokeSprint = on;
     }
 
     /** Teste de fumaça: pulo pedido (mesmo caminho do botão PULAR). */
@@ -413,6 +480,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 : botRig.node("Hips").globalTransform.getTranslation(new Vector3()).mul(botRig.inst.transform);
         return "estado=" + loco.state() + " clipe=" + loco.clipName() + " modo=" + player.mode()
                 + " jogador=(" + f(playerPos.x) + "," + f(playerPos.z) + ") pés_mundo_y=" + f(player.lowestFootY() + player.rootYValue())
+                + " | corpo_yaw=" + f(body.yawDeg()) + " camera_yaw=" + f(rig.yawDeg()) + " camera_pitch=" + f(rig.pitchDeg())
+                + " camera_dist=" + f(cameraCollision.currentM()) + " correr=" + sprintHeld()
+                + " joystick=(" + f(joystick.x()) + "," + f(joystick.y()) + ")"
+                + " mao_dir_erro_m=" + String.format(java.util.Locale.ROOT, "%.4f", player.holdReport().rightErrM) + " mao_esq_erro_m=" + String.format(java.util.Locale.ROOT, "%.4f", player.holdReport().leftErrM)
                 + " | bot: acertos=" + bot.hits() + " dano=" + (int) bot.totalDamage()
                 + " cabeças=" + bot.headshots() + " último=" + bot.lastRegion()
                 + " quadril=" + (hips == null ? "-" : "(" + f(hips.x) + "," + f(hips.y) + "," + f(hips.z) + ")")
@@ -449,6 +520,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         shapes.setColor(0f, 0f, 0f, 0.5f);
         shapes.rect(backBtn.x, backBtn.y, backBtn.width, backBtn.height);
         shapes.rect(reloadBtn.x, reloadBtn.y, reloadBtn.width, reloadBtn.height);
+        if (sprintHeld()) shapes.setColor(0.9f, 0.65f, 0.1f, 0.75f);
+        shapes.rect(sprintBtn.x, sprintBtn.y, sprintBtn.width, sprintBtn.height);
+        shapes.setColor(0f, 0f, 0f, 0.5f);
         shapes.setColor(0.8f, 0.2f, 0.15f, 0.7f);
         shapes.ellipse(fireBtn.x, fireBtn.y, fireBtn.width, fireBtn.height, 48);
         shapes.setColor(0.2f, 0.5f, 0.8f, 0.7f);
@@ -470,6 +544,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         font.setColor(Color.WHITE);
         drawCentered("VOLTAR", backBtn);
         drawCentered("RECARREGAR", reloadBtn);
+        drawCentered("CORRER", sprintBtn);
         drawCentered("FOGO", fireBtn);
         drawCentered("PULAR", jumpBtn);
         font.getData().setScale(1.4f);
