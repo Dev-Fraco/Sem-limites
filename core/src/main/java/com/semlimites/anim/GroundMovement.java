@@ -13,9 +13,9 @@ import com.semlimites.camera.BodyFacing;
  * entre o corpo e a direção desejada, cai até 0 em 90° (o personagem gira no lugar, sem clipe) e fica em 0 acima disso.
  * Diagonais não aceleram: a intensidade é o módulo do analógico, limitado a 1.
  *
- * Corrida: vale enquanto o botão CORRER estiver pressionado, o personagem estiver em pé, não estiver mirando e houver
- * movimento real. Não depende da intensidade do analógico: um analógico parcial corre a {@link #RUN_MS} × intensidade.
- * Parado com CORRER pressionado, o corpo acompanha a câmera e não corre.
+ * Corrida: vale enquanto o botão CORRER estiver pressionado, o personagem estiver em pé e não estiver mirando.
+ * Com o analógico, corre na direção dele, a {@link #RUN_MS} × intensidade. Sem analógico, CORRER começa a corrida
+ * na direção da câmera: o corpo gira para ela e corre a {@link #RUN_MS} (o clique já inicia a corrida).
  */
 public final class GroundMovement {
     public static final float TURN_DPS_DEFAULT = 360f;
@@ -102,7 +102,9 @@ public final class GroundMovement {
         }
 
         float align = alignFactor(alignDeg);
-        boolean translating = moving && align > 0f;
+        boolean run = runHeld && canRun && !aiming;
+        boolean startRun = !moving && run;          // CORRER sem analógico: corre na direção da câmera
+        boolean translating = (moving || startRun) && align > 0f;
         if (moving && !translating) {
             kind = Kind.TURNING;
             speedMs = 0f;
@@ -113,10 +115,10 @@ public final class GroundMovement {
             speedMs = 0f;
             return;
         }
-        boolean run = runHeld && canRun && !aiming;
         float base = run ? RUN_MS : WALK_MS;
         float factor = postureSpeedFactor * (aiming ? AIM_WALK_FACTOR : 1f);
-        speedMs = base * mag * align * factor;
+        float intensity = moving ? mag : 1f;
+        speedMs = base * intensity * align * factor;
         kind = run ? Kind.RUN : Kind.WALK;
     }
 

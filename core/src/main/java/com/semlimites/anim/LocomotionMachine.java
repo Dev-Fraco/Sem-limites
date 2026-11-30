@@ -7,6 +7,9 @@ package com.semlimites.anim;
  *
  * Os velocidades nominais são as velocidades em que cada clipe foi feito. Se o jogador anda mais rápido, o clipe
  * toca mais rápido na mesma proporção (sem deslizar os pés); se anda mais devagar, toca mais devagar.
+ *
+ * Pulo: sem clipe. É um salto procedural de {@link #JUMP_TIME_S} com altura {@link #JUMP_HEIGHT_M}, que começa no
+ * mesmo quadro em que o pulo é pedido (sem animação de preparação).
  */
 public final class LocomotionMachine {
     public enum State { IDLE_REST, WALK, RUN, JUMP, STRAFE_LEFT, STRAFE_RIGHT }
@@ -17,8 +20,10 @@ public final class LocomotionMachine {
     public static final float WALK_NOMINAL_MS = 1.3f;
     /** Velocidade nominal do clipe run (m/s). */
     public static final float RUN_NOMINAL_MS = 4.2f;
-    /** Duração do clipe jump (s), incluindo impulso, ar e aterrissagem. */
-    public static final float JUMP_TIME_S = 2.8f;
+    /** Duração do salto (s). Sem animação de preparação: começa no quadro do pedido. */
+    public static final float JUMP_TIME_S = 0.6f;
+    /** Altura máxima do salto (m), na metade do tempo. */
+    public static final float JUMP_HEIGHT_M = 0.5f;
 
     private State state = State.IDLE_REST;
     private float jumpT;
@@ -27,6 +32,13 @@ public final class LocomotionMachine {
     public State state() { return state; }
     public float playbackSpeed() { return playbackSpeed; }
     public float jumpProgress() { return state == State.JUMP ? jumpT / JUMP_TIME_S : 0f; }
+
+    /** Altura do salto neste instante (m): parábola de 0 a {@link #JUMP_HEIGHT_M} e de volta a 0. */
+    public float hopHeightM() {
+        if (state != State.JUMP) return 0f;
+        float s = jumpT / JUMP_TIME_S;
+        return JUMP_HEIGHT_M * 4f * s * (1f - s);
+    }
 
     /**
      * Um quadro. Só recebe movimento para a frente do corpo (o movimento lateral e para trás é resolvido pelo giro do
@@ -69,12 +81,12 @@ public final class LocomotionMachine {
         }
     }
 
-    /** Nome do clipe (sem o prefixo) para o estado atual, ou null para pose de repouso ou pulo sem clipe. */
+    /** Nome do clipe (sem o prefixo) para o estado atual, ou null para pose de repouso (inclui o pulo, sem clipe). */
     public String clipName() {
         switch (state) {
             case WALK: return "walk";
             case RUN: return "run";
-            case JUMP: return "jump";
+            case JUMP: return null;
             case STRAFE_LEFT: return "strafe_left";
             case STRAFE_RIGHT: return "strafe_right";
             default: return null;

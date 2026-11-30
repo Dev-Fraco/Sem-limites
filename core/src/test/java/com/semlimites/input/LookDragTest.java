@@ -19,11 +19,11 @@ class LookDragTest {
     }
 
     @Test
-    void arrastarParaCimaSobeACamera() {
+    void arrastarParaCimaOlhaParaCima() {
         LookDrag d = new LookDrag();
         d.start(1, 100f, 300f);
         d.drag(1, 100f, 330f, SENS);                      // Y para cima: 330 está acima de 300
-        assertEquals(30f * SENS, d.pitchDeltaDeg(), 1e-5f, "pitch aumenta: a câmera sobe e olha para baixo");
+        assertEquals(-30f * SENS, d.pitchDeltaDeg(), 1e-5f, "pitch diminui: a câmera olha para cima");
         assertEquals(0f, d.yawDeltaDeg(), 1e-5f);
     }
 

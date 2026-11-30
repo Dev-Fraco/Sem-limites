@@ -57,6 +57,8 @@ public final class CharacterRig {
 
     private float x, z, yaw;           // posição no chão e rotação (graus, em torno de Y)
     private float rootY;
+    /** Altura extra da raiz (m), para saltos procedurais: somada aos pés quando o personagem não está deitado. */
+    private float hopM;
     /** Deitado (de bruços): a raiz gira 90° em X e a altura é ajustada para o corpo encostar no chão. */
     private boolean lying;
 
@@ -232,8 +234,13 @@ public final class CharacterRig {
         // IK depois da animação e antes de fixar os pés: os braços seguem a arma, o resto segue o clipe
         if (hold != null) applyHold();
         if (lying) rootY = frontmostZ() + LYING_CLEARANCE_M;
-        else if (planted) rootY = -lowestFootY();
+        else if (planted) rootY = -lowestFootY() + hopM;
         applyRoot();
+    }
+
+    /** Altura do salto (m) para o próximo quadro: 0 = pés no chão. */
+    public void setHop(float m) {
+        hopM = m;
     }
 
     /**

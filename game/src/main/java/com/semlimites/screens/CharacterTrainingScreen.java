@@ -631,7 +631,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         rig.forward(tmp);                                   // direção 3D da mira (com a inclinação da câmera)
         player.setAimPose(aimBlendS, tmp);
         player.setRecoil(recoil.pitchDeg(), recoil.backM());
-        player.update(dt, loco.state() != LocomotionMachine.State.JUMP);
+        player.setHop(loco.hopHeightM());                   // salto procedural: sem clipe, os pés continuam no chão + altura
+        player.update(dt, true);
         if (loco.state() == LocomotionMachine.State.JUMP) {
             float footWorld = player.lowestFootY() + player.rootYValue();
             jumpMaxFootM = Math.max(jumpMaxFootM, footWorld);

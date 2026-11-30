@@ -36,6 +36,16 @@ Verificado no jogo (`-Dsmoke.combat`): C14–C16 RUN com analógico cheio e parc
 - Altura mínima da lente 0,35 m: a distância é reduzida ao olhar para cima (`floorLimitM`). Testado em toda a faixa.
 - Varredura de 360° sem inversão de eixos (teste `varredura360EmYawNaoInverteOsEixos`).
 - Roteiro de câmera (60 passos) sem exceção.
+- Vertical: arrastar para cima olha para cima (pitch diminui); para baixo, olha para baixo (pitch aumenta). Antes estava
+  invertido (teste `arrastarParaCimaOlhaParaCima`).
+- Botão ATIRAR também é superfície de mira: segurando, arrastar move a mira (como no sistema enviado). Quem é dono do
+  arrasto é o primeiro dedo que começa a olhar (`HudInput`, teste `segurarAtirarEArrastarMoveAMira`).
+
+### 3.1 Pulo e corrida
+- Pulo sem clipe e sem animação de preparação: salto procedural de 0,6 s e 0,5 m (`LocomotionMachine.hopHeightM`).
+  Começa no quadro do pedido. Antes, o clipe `jump` travava o personagem por 2,8 s.
+- CORRER sem analógico: corre na direção da câmera, já no primeiro quadro (o corpo gira para ela). Com o analógico,
+  corre na direção dele, como antes.
 
 ## 4. Mira
 

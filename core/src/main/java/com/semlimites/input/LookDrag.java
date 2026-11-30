@@ -6,7 +6,8 @@ package com.semlimites.input;
  *
  * Convenção de sinal (coordenadas de tela com Y para cima):
  * - arrastar para a direita gira a visão para a direita (yaw diminui);
- * - arrastar para cima sobe a câmera, olhando para o personagem de cima (pitch aumenta).
+ * - arrastar para cima olha para cima (pitch diminui); arrastar para baixo olha para baixo (pitch aumenta).
+ *   Pitch positivo = olhando para baixo (ver ThirdPersonRig).
  */
 public final class LookDrag {
     public static final int NONE = Integer.MIN_VALUE;
@@ -38,7 +39,7 @@ public final class LookDrag {
         lastX = x;
         lastYUp = yUp;
         yawDeltaDeg = -dx * degPerPx;
-        pitchDeltaDeg = dy * degPerPx;
+        pitchDeltaDeg = -dy * degPerPx;                  // Y da tela cresce para cima: dedo para cima = olhar para cima
         return true;
     }
 

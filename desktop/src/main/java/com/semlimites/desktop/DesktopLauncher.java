@@ -307,12 +307,12 @@ public final class DesktopLauncher {
                     case 3: // parado: arrasto para CIMA, 20 quadros de 10 px (pitch sobe, câmera sobe)
                         if (cframes == 1) cam(tr, "03 inicio: parado, arrastar para cima");
                         tr.smokeDrag(0f, 10f);
-                        if (cframes >= 20) { cam(tr, "03 fim: camera_pitch aumenta, câmera mais alta"); tr.capture(dir + "/cam-03-parado-cima.png"); next(); }
+                        if (cframes >= 20) { cam(tr, "03 fim: camera_pitch diminui (olha para cima)"); tr.capture(dir + "/cam-03-parado-cima.png"); next(); }
                         break;
                     case 4: // parado: arrasto para BAIXO, 40 quadros de -10 px (volta e limita em -40)
                         if (cframes == 1) cam(tr, "04 inicio: parado, arrastar para baixo");
                         tr.smokeDrag(0f, -10f);
-                        if (cframes >= 40) { cam(tr, "04 fim: camera_pitch no limite inferior (-10), camera acima do chão"); next(); }
+                        if (cframes >= 40) { cam(tr, "04 fim: camera_pitch aumenta (olha para baixo), limitado a 80"); next(); }
                         break;
                     case 5: // parado: analógico para a direita da câmera (deve andar para a direita da tela)
                         if (cframes == 1) { tr.smokeJoystick(1f, 0f); cam(tr, "05 inicio: analogico direita, parado"); }
@@ -383,7 +383,7 @@ public final class DesktopLauncher {
                     case 16: // arrasto vertical pelos handlers reais: dedo para CIMA (y de tela diminui, 100 px)
                         if (cframes == 1) { tr.smokeRealInput(); tr.smokeTouchDown(7, 900, 400); cam(tr, "16 inicio: dedo para cima, 100 px, no toque"); }
                         tr.smokeTouchDragged(7, 900, 400 - Math.min(cframes, 20) * 5);
-                        if (cframes == 30) { tr.smokeTouchUp(7, 900, 300); cam(tr, "16 fim: camera_pitch sobe ~18 graus e a camera sobe"); tr.capture(dir + "/cam-16-toque-cima.png"); next(); }
+                        if (cframes == 30) { tr.smokeTouchUp(7, 900, 300); cam(tr, "16 fim: arrasto para cima: camera_pitch diminui ~18 graus"); tr.capture(dir + "/cam-16-toque-cima.png"); next(); }
                         break;
                     default:
                         camDone = true;

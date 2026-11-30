@@ -75,16 +75,17 @@ class LocomotionMachineTest {
         LocomotionMachine m = new LocomotionMachine();
         m.update(DT, 0f, false, true, true);
         assertEquals(State.JUMP, m.state());
-        assertEquals("jump", m.clipName());
+        assertNull(m.clipName(), "pulo sem clipe: salto procedural");
         for (int i = 0; i < (int) (LocomotionMachine.JUMP_TIME_S / DT) + 2; i++) m.update(DT, 0f, false, false, false);
-        assertEquals(State.IDLE_REST, m.state(), "o clipe acaba no tempo configurado");
+        assertEquals(State.IDLE_REST, m.state(), "o salto acaba no tempo configurado");
     }
 
     @Test
     void puloNaoRepeteNoAr() {
         LocomotionMachine m = new LocomotionMachine();
         m.update(DT, 0f, false, true, true);
-        for (int i = 0; i < 60; i++) m.update(DT, 0f, false, false, true);   // pulo segurado no ar
+        int metade = (int) (LocomotionMachine.JUMP_TIME_S / DT / 2);
+        for (int i = 0; i < metade; i++) m.update(DT, 0f, false, false, true);   // pulo segurado no ar
         assertEquals(State.JUMP, m.state());
         assertTrue(m.jumpProgress() < 1f, "não reiniciou o salto no ar");
     }

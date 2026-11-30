@@ -67,10 +67,10 @@ class HudInputTest {
         float jx = layout.joyCx, jy = layout.joyCy;
         in.down(1, jx, jy);
         in.dragged(1, jx + 60f, jy);
+        in.down(5, 800f, 300f);                     // câmera primeiro: é o único dono do arrasto de câmera
         in.down(2, cx(ButtonId.FIRE), cy(ButtonId.FIRE));
         in.down(3, cx(ButtonId.RUN), cy(ButtonId.RUN));
         in.down(4, cx(ButtonId.AIM), cy(ButtonId.AIM));
-        in.down(5, 800f, 300f);
         assertTrue(in.isHeld(ButtonId.FIRE) && in.isHeld(ButtonId.RUN) && in.isHeld(ButtonId.AIM));
         assertTrue(in.isLookActive());
         assertTrue(in.joyX() > 0.2f, "analógico para a direita");
@@ -150,5 +150,19 @@ class HudInputTest {
 
     private static void assertNotNull(Object o) {
         org.junit.jupiter.api.Assertions.assertNotNull(o);
+    }
+
+    @Test
+    void segurarAtirarEArrastarMoveAMira() {
+        // o botão de atirar também é superfície de mira: arrastar com ele segurado gira a mira
+        in.down(2, cx(ButtonId.FIRE), cy(ButtonId.FIRE));
+        assertTrue(in.isHeld(ButtonId.FIRE));
+        in.dragged(2, cx(ButtonId.FIRE), cy(ButtonId.FIRE) + 40f);     // dedo sobe 40 px (Y da tela cresce para cima)
+        float[] px = in.takeLookPixels();
+        assertTrue(px[1] < 0f, "dedo para cima: pitch negativo, a mira sobe");
+        assertEquals(0f, px[0], 1e-5f);
+        in.up(2);
+        assertFalse(in.isHeld(ButtonId.FIRE));
+        assertFalse(in.isLookActive(), "soltar atirar encerra o arrasto");
     }
 }

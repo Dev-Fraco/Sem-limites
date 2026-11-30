@@ -90,11 +90,17 @@ class GroundMovementTest {
     }
 
     @Test
-    void correrSoComMovimentoEComBotao() {
-        GroundMovement parado = new GroundMovement(0f);
-        run(parado, 30, 0f, 0f, 0f, true, true);
-        assertFalse(parado.running(), "CORRER parado não corre no mesmo lugar");
-        assertEquals(0f, parado.speedMs(), 1e-6f);
+    void correrComecaNoCliqueSemAnalogico() {
+        GroundMovement semBotao = new GroundMovement(0f);
+        run(semBotao, 30, 0f, 0f, 0f, false, true);
+        assertFalse(semBotao.running(), "sem CORRER, parado, não corre");
+        assertEquals(0f, semBotao.speedMs(), 1e-6f);
+
+        // CORRER sem analógico: corre na direção da câmera, já no primeiro quadro (corpo alinhado)
+        GroundMovement naCamera = new GroundMovement(0f);
+        run(naCamera, 1, 0f, 0f, 0f, true, true);
+        assertTrue(naCamera.running(), "o clique já inicia a corrida");
+        assertEquals(GroundMovement.RUN_MS, naCamera.speedMs(), 1e-4f);
 
         GroundMovement corre = new GroundMovement(0f);
         run(corre, 1, 0f, 1f, 0f, true, true);

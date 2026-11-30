@@ -60,6 +60,8 @@ public final class HudInput {
                 owner.put(b, pointer);
                 heldBy.put(pointer, b);
                 if (!b.isHold()) tapPending.add(b);
+                // ATIRAR também é superfície de mira: segurando o botão, arrastar move a mira (como o sistema enviado)
+                if (b == ButtonId.FIRE && !look.isActive()) look.start(pointer, x, y);
             }
             return;
         }
