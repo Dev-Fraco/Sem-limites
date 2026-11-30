@@ -130,6 +130,27 @@ jobs:
             smoke.log
           if-no-files-found: warn
 
+      # Roteiro da câmera em terceira pessoa: arrasto (parado e com CORRER), inversões, toques simultâneos, parede.
+      # Não reprova o build: os números ficam no log (linhas CAMERA) e nas capturas (artefato camera-evidencia).
+      - name: Roteiro da câmera (libGDX, Xvfb)
+        shell: bash -eo pipefail {0}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/camera-smoke"
+          JAVA_OPTS="-Dsmoke.camera=true -Dsmoke.seconds=600 -Dsmoke.dir=$GITHUB_WORKSPACE/camera-smoke" \
+            xvfb-run -a -s "-screen 0 1280x720x24" desktop/build/install/desktop/bin/desktop 2>&1 | tee camera.log
+          echo "passos da câmera: $(grep -c '^CAMERA' camera.log)"
+          echo "exceções no roteiro da câmera: $(grep -c -i 'exception' camera.log || true)"
+
+      - name: Publicar evidência da câmera
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: camera-evidencia
+          path: |
+            camera-smoke/
+            camera.log
+          if-no-files-found: warn
+
       - name: Publicar capturas das poses
         if: always()
         uses: actions/upload-artifact@v7
