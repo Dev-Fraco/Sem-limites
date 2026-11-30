@@ -5,6 +5,7 @@ import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
 import com.semlimites.SemLimitesGame;
+import com.semlimites.hud.ButtonId;
 import com.semlimites.screens.CharacterTrainingScreen;
 
 /**
@@ -21,7 +22,9 @@ public final class DesktopLauncher {
     public static void main(String[] args) {
         Lwjgl3ApplicationConfiguration config = new Lwjgl3ApplicationConfiguration();
         config.setTitle("SEM LIMITES - BATTLE ROYALE");
-        config.setWindowedMode(1280, 720);
+        // tamanho da janela para o teste de responsividade do HUD (padrão 1280x720)
+        int winW = Integer.getInteger("smoke.width", 1280), winH = Integer.getInteger("smoke.height", 720);
+        config.setWindowedMode(winW, winH);
         config.useVsync(true);
         config.setForegroundFPS(60);
 
@@ -48,11 +51,125 @@ public final class DesktopLauncher {
                 if (!(s instanceof CharacterTrainingScreen)) return;
                 CharacterTrainingScreen tr = (CharacterTrainingScreen) s;
                 t += Gdx.graphics.getDeltaTime();
-                if (cameraScript) runCameraScript(tr); else runScript(tr);
-                if (cameraScript ? camDone : t >= smokeSeconds) Gdx.app.exit();
+                if (hudScript) runHudScript(tr); else if (cameraScript) runCameraScript(tr); else runScript(tr);
+                if (hudScript ? hudDone : cameraScript ? camDone : t >= smokeSeconds) Gdx.app.exit();
             }
 
             private final boolean cameraScript = "true".equals(System.getProperty("smoke.camera"));
+            private final boolean hudScript = "true".equals(System.getProperty("smoke.hud"));
+            private boolean hudDone;
+            private CharacterTrainingScreen hudTr;
+            private final java.util.ArrayDeque<Object[]> hudActs = new java.util.ArrayDeque<>();
+            private double hudDue = -1;
+
+            /** Agenda uma ação do roteiro do HUD, {@code delay} segundos depois da anterior. */
+            private void act(float delay, Runnable r) {
+                hudActs.add(new Object[]{delay, r});
+            }
+
+            private void tapAt(com.semlimites.hud.ButtonId id, int ptr) {
+                float[] p = hudTr.smokeSpot(id);
+                hudTr.smokeTouchDown(ptr, (int) p[0], (int) p[1]);
+                hudTr.smokeTouchUp(ptr, (int) p[0], (int) p[1]);
+            }
+
+            private void pressAt(com.semlimites.hud.ButtonId id, int ptr) {
+                float[] p = hudTr.smokeSpot(id);
+                hudTr.smokeTouchDown(ptr, (int) p[0], (int) p[1]);
+            }
+
+            private void releaseAt(com.semlimites.hud.ButtonId id, int ptr) {
+                float[] p = hudTr.smokeSpot(id);
+                hudTr.smokeTouchUp(ptr, (int) p[0], (int) p[1]);
+            }
+
+            private void hudLog(String what) {
+                System.out.println("HUD t=" + String.format(java.util.Locale.ROOT, "%.1f", t) + " " + what + ": " + hudTr.status());
+            }
+
+            /** Registra o estado depois de um quadro (o toque é aplicado no quadro seguinte) e, se pedido, captura. */
+            private void hudLogLater(String msg, String capturePath) {
+                hudActs.addFirst(new Object[]{0.2f, (Runnable) () -> {
+                    hudLog(msg);
+                    if (capturePath != null) hudTr.capture(capturePath);
+                }});
+            }
+
+            private void hudBuild(CharacterTrainingScreen tr) {
+                hudTr = tr;
+                String d = dir;
+                ButtonId PICK_BOX = ButtonId.PICK_BOX, PICK_AMMO = ButtonId.PICK_AMMO, MEDKIT = ButtonId.MEDKIT,
+                        BACKPACK = ButtonId.BACKPACK, WALL = ButtonId.WALL, GRENADE = ButtonId.GRENADE,
+                        JUMP = ButtonId.JUMP, FIRE = ButtonId.FIRE, AIM = ButtonId.AIM, RUN = ButtonId.RUN,
+                        CROUCH = ButtonId.CROUCH, PRONE = ButtonId.PRONE, RELOAD = ButtonId.RELOAD,
+                        SWAP = ButtonId.SWAP, PICK_WEAPON = ButtonId.PICK_WEAPON;
+                act(1.0f, () -> { hudLog("H00 HUD inteiro, 16 controles na tela"); tr.capture(d + "/hud-00-tudo.png"); });
+                // 1. coleta: caixa A (tudo), caixa B (só munição), caixa B (o resto)
+                act(0.3f, () -> { tr.smokePlace(-12f, -8.5f, 0f); hudLog("H01 ao lado da caixa A"); });
+                act(0.3f, () -> { tapAt(PICK_BOX, 1); hudLogLater("H02 PEGAR CAIXA (caixa A): leva tudo que coube", null); });
+                act(0.3f, () -> { tr.smokePlace(12f, -4.5f, 0f); hudLog("H03 ao lado da caixa B"); });
+                act(0.3f, () -> { tapAt(PICK_AMMO, 1); hudLogLater("H04 PEGAR MUNICAO (caixa B): so a municao", null); });
+                act(0.3f, () -> { tapAt(PICK_BOX, 1); hudLogLater("H05 PEGAR CAIXA (caixa B): o que sobrou", null); });
+                // 2. cura: vida 60, kit leva 4 s; tentar com a vida cheia não deve iniciar
+                act(0.3f, () -> { tr.smokePlace(-2f, -4f, 0f); tr.smokeDamage(40f); hudLog("H06 vida 60, de volta ao centro"); });
+                act(0.3f, () -> { tapAt(MEDKIT, 2); hudLogLater("H07 KIT MEDICO: cura inicia", null); });
+                act(2.0f, () -> hudLog("H08 cura: metade do tempo (+25)"));
+                act(2.5f, () -> hudLog("H09 cura: deve ter terminado (4 s, vida 100)"));
+                act(0.3f, () -> { tapAt(MEDKIT, 2); hudLogLater("H10 KIT com vida cheia: nao deve iniciar", null); });
+                // 3. mochila: usar kit com vida cheia não tem efeito; fechar
+                act(0.3f, () -> { tapAt(BACKPACK, 3); hudLogLater("H11 MOCHILA aberta", d + "/hud-02-mochila.png"); });
+                act(0.5f, () -> { float[] k = tr.smokePanelCenter(true); tr.smokeTouchDown(4, (int) k[0], (int) k[1]); tr.smokeTouchUp(4, (int) k[0], (int) k[1]); hudLogLater("H12 USAR KIT no painel (vida cheia): sem efeito", null); });
+                act(0.3f, () -> { float[] c = tr.smokePanelCenter(false); tr.smokeTouchDown(5, (int) c[0], (int) c[1]); tr.smokeTouchUp(5, (int) c[0], (int) c[1]); hudLogLater("H13 FECHAR painel", null); });
+                // 4. parede à frente do corpo
+                act(0.3f, () -> { tapAt(WALL, 6); hudLogLater("H14 PAREDE de protecao implantada", d + "/hud-03-parede.png"); });
+                // 5. granada: perto do bot, mirando no tronco, carga total
+                act(0.3f, () -> { tr.smokePlace(0f, 12f, 0f); tr.smokeAimAtBot(); hudLog("H15 perto do bot, mirando no tronco"); });
+                act(0.3f, () -> { pressAt(GRENADE, 7); hudLogLater("H16 GRANADA: segurando (carga)", null); });
+                act(0.6f, () -> hudLogLater("H17 granada carregando (botao BUSY)", d + "/hud-10-granada-carregando.png"));
+                act(0.6f, () -> { releaseAt(GRENADE, 7); hudLogLater("H18 granada arremessada com carga total", null); });
+                act(0.3f, () -> hudLog("H19 granada em voo"));
+                act(3.5f, () -> hudLog("H20 apos a explosao (fusivel 2,5 s)"));
+                // 6. multitoque: analógico cheio para a frente (dedo 11), atirar (12), câmera (15), mirar (13), correr (14)
+                act(0.3f, () -> { float[] j = tr.smokeSpot(ButtonId.JOYSTICK); tr.smokeTouchDown(11, (int) j[0], (int) j[1] - 120); hudLogLater("H21 analogico para frente, cheio (dedo 11)", null); });
+                act(0.2f, () -> { pressAt(FIRE, 12); hudLogLater("H22 ATIRAR (dedo 12) com analogico", null); });
+                act(0.2f, () -> { tr.smokeTouchDown(15, 800, 300); hudLog("H23 dedo 15 arrasta a camera"); });
+                act(0.2f, () -> tr.smokeTouchDragged(15, 840, 300));
+                act(0.2f, () -> tr.smokeTouchDragged(15, 880, 300));
+                act(0.3f, () -> hudLogLater("H24 atirando (RUN e aim soltos), camera girando", d + "/hud-05-atirar.png"));
+                act(0.3f, () -> { pressAt(AIM, 13); hudLogLater("H25 MIRAR (dedo 13)", null); });
+                act(0.5f, () -> hudLogLater("H26 mirando: fov deve fechar para 45", d + "/hud-06-mirar.png"));
+                act(0.2f, () -> { pressAt(RUN, 14); hudLogLater("H27 CORRER (dedo 14) com MIRAR: a corrida nao entra (estado WALK)", null); });
+                act(0.5f, () -> { releaseAt(AIM, 13); hudLogLater("H28 soltou MIRAR: CORRER ativa (estado RUN)", null); });
+                act(0.3f, () -> { releaseAt(FIRE, 12); hudLogLater("H29 soltou ATIRAR: o analogico continua", null); });
+                act(0.3f, () -> { tr.smokeTouchUp(15, 880, 300); releaseAt(RUN, 14); hudLogLater("H30 soltou CORRER e a camera", null); });
+                act(0.2f, () -> { float[] j = tr.smokeSpot(ButtonId.JOYSTICK); tr.smokeTouchUp(11, (int) j[0], (int) j[1] - 120); hudLogLater("H31 soltou o analogico", null); });
+                // 7. postura: agachar, deitar, levantar
+                act(0.3f, () -> { tapAt(CROUCH, 16); hudLogLater("H32 AGACHAR", d + "/hud-07-agachado.png"); });
+                act(0.3f, () -> { tapAt(PRONE, 16); hudLogLater("H33 DEITAR (de agachado para deitado)", d + "/hud-08-deitado.png"); });
+                act(0.6f, () -> { tr.smokeCameraYaw(90f); });
+                act(0.5f, () -> { tr.capture(d + "/hud-08b-deitado-lado.png"); hudLog("H33b deitado visto de lado (so a camera girou)"); tr.smokeCameraYaw(0f); });
+                act(0.3f, () -> { tapAt(PRONE, 16); hudLogLater("H34 DEITAR de novo: em pe", null); });
+                // 8. recarga, troca e coleta de arma (sem efeito), pulo
+                act(0.3f, () -> { tapAt(RELOAD, 17); hudLogLater("H35 RECARREGAR", null); });
+                act(2.3f, () -> hudLog("H36 apos o tempo de recarga (pente cheio)"));
+                act(0.3f, () -> { tapAt(SWAP, 18); hudLogLater("H37 TROCA RAPIDA (desativada: sem segunda arma)", null); });
+                act(0.3f, () -> { tapAt(PICK_WEAPON, 18); hudLogLater("H38 PEGAR ARMA (desativado: sem arma no alcance)", null); });
+                act(0.3f, () -> { tapAt(JUMP, 19); hudLogLater("H39 PULAR", null); });
+                act(0.6f, () -> hudLog("H40 apos o pulo"));
+                act(2.0f, () -> { tr.capture(d + "/hud-09-final.png"); hudLog("H41 final, 16 controles"); hudDone = true; });
+            }
+
+            /** Roteiro do HUD: toques reais pelo roteador do jogo, em ordem, com log e capturas. */
+            private void runHudScript(CharacterTrainingScreen tr) {
+                if (hudTr == null) hudBuild(tr);
+                if (hudActs.isEmpty()) return;
+                if (hudDue < 0) hudDue = t + (Float) hudActs.peek()[0];
+                if (t >= hudDue) {
+                    Object[] a = hudActs.poll();
+                    ((Runnable) a[1]).run();
+                    if (!hudActs.isEmpty()) hudDue = t + (Float) hudActs.peek()[0];
+                }
+            }
             private boolean camDone;
             private int cstep;
             private int cframes;
@@ -60,6 +177,9 @@ public final class DesktopLauncher {
             /** Roteiro de câmera. Cada passo roda um número fixo de quadros; cada quadro é uma entrada de toque. */
             private void runCameraScript(CharacterTrainingScreen tr) {
                 cframes++;
+                float[] fire = tr.smokeSpot(com.semlimites.hud.ButtonId.FIRE);
+                float[] run = tr.smokeSpot(com.semlimites.hud.ButtonId.RUN);
+                int fx = (int) fire[0], fy = (int) fire[1], rx = (int) run[0], ry = (int) run[1];
                 switch (cstep) {
                     case 0: // espera o personagem assentar
                         if (t >= 1.5f) { cam(tr, "00 inicio: parado, sem nenhum toque"); tr.capture(dir + "/cam-00-inicio.png"); next(); }
@@ -135,8 +255,8 @@ public final class DesktopLauncher {
                         if (cframes == 1) { tr.smokeRealInput(); tr.smokeTouchDown(1, 200, 500); tr.smokeTouchDown(2, 900, 300); cam(tr, "14 inicio: dedo 1 no analogico, dedo 2 arrasta a camera"); }
                         tr.smokeTouchDragged(1, 200 + Math.min(cframes, 40) * 3, 500);
                         tr.smokeTouchDragged(2, 900 + cframes * 6, 300);
-                        if (cframes == 20) { tr.smokeTouchDown(3, 1165, 615); cam(tr, "14 dedo 3 toca FOGO no meio do arrasto"); }
-                        if (cframes == 21) { tr.smokeTouchUp(3, 1165, 615); cam(tr, "14 dedo 3 soltou FOGO: a camera continua"); }
+                        if (cframes == 20) { tr.smokeTouchDown(3, fx, fy); cam(tr, "14 dedo 3 toca ATIRAR no meio do arrasto"); }
+                        if (cframes == 21) { tr.smokeTouchUp(3, fx, fy); cam(tr, "14 dedo 3 soltou ATIRAR: a camera continua"); }
                         if (cframes == 25) { tr.smokeTouchDown(4, 100, 300); cam(tr, "14 dedo 4 na esquerda, com analogico ativo: nao deve mexer no analogico"); }
                         if (cframes == 30) tr.smokeTouchUp(4, 100, 300);
                         if (cframes == 40) cam(tr, "14 meio: analogico (1,0) e camera girando");
@@ -144,10 +264,10 @@ public final class DesktopLauncher {
                         if (cframes == 80) { tr.smokeTouchUp(2, 900 + 80 * 6, 300); cam(tr, "14 fim: dedo 2 soltou a camera"); tr.capture(dir + "/cam-14-multitoque.png"); next(); }
                         break;
                     case 15: // CORRER com o dedo 5 no botão e a câmera com o dedo 6
-                        if (cframes == 1) { tr.smokeTouchDown(5, 1010, 490); tr.smokeTouchDown(6, 900, 300); cam(tr, "15 inicio: dedo 5 segura CORRER, dedo 6 arrasta a camera"); }
+                        if (cframes == 1) { tr.smokeTouchDown(5, rx, ry); tr.smokeTouchDown(6, 900, 300); cam(tr, "15 inicio: dedo 5 segura CORRER, dedo 6 arrasta a camera"); }
                         tr.smokeTouchDragged(6, 900 + cframes * 6, 300);
                         if (cframes == 40) cam(tr, "15 meio: corpo acompanha a camera enquanto CORRER esta preso");
-                        if (cframes == 60) { tr.smokeTouchUp(5, 1010, 490); cam(tr, "15 dedo 5 soltou CORRER"); }
+                        if (cframes == 60) { tr.smokeTouchUp(5, rx, ry); cam(tr, "15 dedo 5 soltou CORRER"); }
                         if (cframes == 80) { tr.smokeTouchUp(6, 900 + 80 * 6, 300); cam(tr, "15 fim: sem CORRER o corpo para"); next(); }
                         break;
                     case 16: // arrasto vertical pelos handlers reais: dedo para CIMA (y de tela diminui, 100 px)
