@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories {
+        google()
+        gradlePluginPortal()
+        maven { url 'https://repo1.maven.org/maven2' }
+    }
+}
+
+// Cada módulo declara os próprios repositórios (o núcleo não precisa do repositório Google).
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+}
+
+rootProject.name = 'sem-limites'
+
+include ':core'
+include ':android'
+include ':desktop'
