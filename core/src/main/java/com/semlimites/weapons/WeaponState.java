@@ -20,11 +20,12 @@ public final class WeaponState {
     public int reserve() { return reserve; }
     public boolean isReloading() { return reloading; }
 
-    /** Tenta atirar. Devolve true se o tiro saiu. */
+    /** Tenta atirar. Devolve true se o tiro saiu. Ao gastar o último tiro do pente, a recarga começa sozinha. */
     public boolean tryFire() {
         if (reloading || cooldownS > 0f || magazine == 0) return false;
         magazine--;
         cooldownS = spec.fireIntervalS;
+        if (magazine == 0) startReload();      // recarga automática (sem reserva, não começa)
         return true;
     }
 

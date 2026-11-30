@@ -4,18 +4,19 @@ package com.semlimites.hud;
  * Os controles do HUD mobile. Cada um tem um papel fixo. O desenho (PNG) fica na camada de jogo; a lógica fica aqui.
  *
  * Tipo de toque:
- * - HOLD: vale enquanto o dedo estiver sobre o botão (correr, atirar, mirar, carregar granada).
- * - TAP: um acionamento por toque; manter o dedo não repete a ação.
+ * - HOLD: vale enquanto o dedo estiver sobre o botão (atirar, carregar granada).
+ * - TAP: um acionamento por toque; manter o dedo não repete a ação. CORRER e MIRAR são TAP com trava: um toque liga,
+ *   outro toque desliga (a tela guarda o estado).
  * - JOYSTICK: analógico de movimento, tratado à parte (ver {@link HudInput}).
  */
 public enum ButtonId {
     JOYSTICK(false),
-    RUN(true),
+    RUN(false),
     JUMP(false),
     CROUCH(false),
     PRONE(false),
     FIRE(true),
-    AIM(true),
+    AIM(false),
     RELOAD(false),
     SWAP(false),
     WALL(false),

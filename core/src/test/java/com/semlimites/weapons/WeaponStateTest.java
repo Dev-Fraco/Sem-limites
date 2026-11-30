@@ -31,12 +31,12 @@ class WeaponStateTest {
             w.update(0.1f);
         }
         assertEquals(0, w.magazine());
+        assertTrue(w.isReloading(), "o último tiro já inicia a recarga sozinha");
         assertFalse(w.tryFire());
-        assertTrue(w.startReload());
-        assertTrue(w.isReloading());
-        w.update(0.99f);
+        assertFalse(w.startReload(), "já está recarregando");
+        w.update(0.8f);                             // 0,1 s já passaram no laço: faltam 0,9 s
         assertTrue(w.isReloading(), "a recarga dura 1,0 s");
-        w.update(0.02f);
+        w.update(0.2f);
         assertFalse(w.isReloading());
         assertEquals(3, w.magazine());
         assertEquals(2, w.reserve());
@@ -65,5 +65,16 @@ class WeaponStateTest {
     void especificacaoInvalidaFalha() {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new WeaponSpec("ruim", 25f, 0.1f, 0, 10, 1f));
+    }
+
+    @Test
+    void semReservaNaoRecarregaSozinho() {
+        WeaponState w = new WeaponState(new WeaponSpec("TESTE", 10f, 0.1f, 3, 0, 1.0f));
+        for (int i = 0; i < 3; i++) {
+            assertTrue(w.tryFire());
+            w.update(0.1f);
+        }
+        assertEquals(0, w.magazine());
+        assertFalse(w.isReloading(), "sem reserva não há o que recarregar");
     }
 }

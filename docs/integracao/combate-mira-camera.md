@@ -46,6 +46,11 @@ Verificado no jogo (`-Dsmoke.combat`): C14–C16 RUN com analógico cheio e parc
   Começa no quadro do pedido. Antes, o clipe `jump` travava o personagem por 2,8 s.
 - CORRER sem analógico: corre na direção da câmera, já no primeiro quadro (o corpo gira para ela). Com o analógico,
   corre na direção dele, como antes.
+- CORRER e MIRAR são de um toque com trava: um toque liga, outro desliga. Mirar continua aberta ao andar e ao atirar.
+  Atirar ou mirar cancela a corrida (a trava de correr é desligada).
+- Atirando ou com a mira aberta, o corpo gira rápido (900°/s) para a direção da câmera, então a arma sai da mira mesmo
+  quando o personagem estava de costas ou de lado.
+- Recarga automática: ao gastar o último tiro do pente, a recarga começa sozinha (se houver reserva).
 
 ## 4. Mira
 

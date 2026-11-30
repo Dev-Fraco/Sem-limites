@@ -163,6 +163,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final float[] flashS = new float[ButtonId.values().length];
     private final Set<ButtonId> smokeHolds = EnumSet.noneOf(ButtonId.class);
     private final Set<ButtonId> smokeTaps = EnumSet.noneOf(ButtonId.class);
+    /** Travas dos botões de um toque: MIRAR e CORRER ligam no primeiro toque e desligam no segundo. */
+    private boolean aimLatched, runLatched;
     private boolean jumpRequested;
     private float grenadeChargeS;
     private boolean grenadeWasHeld;
@@ -368,9 +370,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             game.showLobby();
             return;
         }
+        // MIRAR e CORRER: um toque liga, outro desliga (não é preciso segurar)
+        if (tap(ButtonId.AIM)) aimLatched = !aimLatched;
+        if (tap(ButtonId.RUN)) runLatched = !runLatched;
         // arrasto da câmera deste quadro (acumulado pelos toques desde o quadro anterior)
         // mira: sensibilidade pela categoria em uso; a assistência (AimAssist, sem alterações) corrige a orientação
-        boolean aimingNow = held(ButtonId.AIM) && !input.isModal();
+        boolean aimingNow = aimOn() && !input.isModal();
         boolean firingNow = held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing();
         boolean pressedNow = firingNow && !firedLastFrame;
         firedLastFrame = firingNow;
@@ -391,16 +396,18 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         bodyVectors();
         handleTaps();
         // prioridade entre estados: MIRAR e ATIRAR cancelam CORRER. Mirar anda mais devagar; atirar não corre.
-        boolean aiming = held(ButtonId.AIM) && !input.isModal();
+        boolean aiming = aimOn() && !input.isModal();
         boolean firing = held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing();
         boolean canRun = ActionRules.canRun(true, posture.canRun(), aiming, firing, vitals.isHealing(), input.isModal());
+        if (!canRun) runLatched = false;          // mirar, atirar, curar ou painel cancelam a corrida
         // postura de combate: sobe com MIRAR ou ATIRAR e desce suavemente ao soltar (sem corte)
         aimBlendS += ((aiming || firing ? 1f : 0f) - aimBlendS) * (1f - (float) Math.exp(-AIM_POSE_RATE * dt));
         if (firing && weapon.tryFire()) {
             fireShot();
         }
         updateGrenadeHold(dt);
-        moveAndAnimate(dt, held(ButtonId.RUN), canRun, aiming);
+        // mirando ou atirando: o corpo gira para a câmera (o tiro sai da mira, então o corpo acompanha)
+        moveAndAnimate(dt, runOn(), canRun, aiming || firing);
         aimZoom.updateTo(dt, aiming ? sight.fovAimDeg : AimZoom.FOV_NORMAL_DEG);
         updateGrenades(dt);
         recoil.update(dt, weapon.spec().recoil);
@@ -737,6 +744,16 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         smokeTaps.clear();
     }
 
+    /** MIRAR está aberta: pela trava do toque ou pelo teste de fumaça. */
+    private boolean aimOn() {
+        return aimLatched || smokeHolds.contains(ButtonId.AIM);
+    }
+
+    /** CORRER está ligada: pela trava do toque ou pelo teste de fumaça. */
+    private boolean runOn() {
+        return runLatched || smokeHolds.contains(ButtonId.RUN);
+    }
+
     /** Teste de fumaça: botão de segurar (correr, mirar, atirar, granada) pressionado ou solto. */
     public void smokeHold(ButtonId id, boolean on) {
         if (on) smokeHolds.add(id);
@@ -869,7 +886,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 + " jogador=(" + f(playerPos.x) + "," + f(playerPos.z) + ") pés_mundo_y=" + f(player.lowestFootY() + player.rootYValue())
                 + " | corpo_yaw=" + f(ground.bodyYawDeg()) + " camera_yaw=" + f(rig.yawDeg()) + " camera_pitch=" + f(rig.pitchDeg())
                 + " camera_dist=" + f(cameraCollision.currentM()) + " fov=" + f(cam.fieldOfView)
-                + " correr=" + held(ButtonId.RUN) + " mirar=" + held(ButtonId.AIM)
+                + " correr=" + runOn() + " mirar=" + aimOn()
                 + " postura=" + posture.stance() + " joystick=(" + f(input.joyX()) + "," + f(input.joyY()) + ")"
                 + " mao_dir_erro_m=" + String.format(Locale.ROOT, "%.4f", player.holdReport().rightErrM)
                 + " mao_esq_erro_m=" + String.format(Locale.ROOT, "%.4f", player.holdReport().leftErrM)
@@ -915,12 +932,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         MobileHud.Look[] l = new MobileHud.Look[ButtonId.values().length];
         java.util.Arrays.fill(l, MobileHud.Look.NORMAL);
         boolean airborne = loco.state() == LocomotionMachine.State.JUMP;
-        boolean aiming = held(ButtonId.AIM);
+        boolean aiming = aimOn();
         boolean reloading = weapon.isReloading();
         boolean noAmmo = weapon.magazine() == 0 && weapon.reserve() == 0;
         set(l, ButtonId.RUN, !posture.canRun() || vitals.isHealing() ? MobileHud.Look.DISABLED
-                : held(ButtonId.RUN) && !aiming ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
-        set(l, ButtonId.AIM, held(ButtonId.AIM) ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+                : runOn() && !aiming ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.AIM, aimOn() ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
         set(l, ButtonId.FIRE, vitals.isHealing() || noAmmo ? MobileHud.Look.DISABLED
                 : held(ButtonId.FIRE) ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
         set(l, ButtonId.JUMP, airborne || !posture.canRun() || vitals.isHealing() ? MobileHud.Look.DISABLED

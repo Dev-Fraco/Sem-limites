@@ -26,6 +26,8 @@ public final class GroundMovement {
     public static final float RUN_MS = 4.2f;
     /** Fator de velocidade de caminhada com a mira aberta (andar mirando é mais lento). */
     public static final float AIM_WALK_FACTOR = 0.7f;
+    /** Giro do corpo para a câmera quando a mira está aberta ou se atira: rápido, para o corpo acompanhar o tiro. */
+    public static final float FACE_TURN_DPS = 900f;
 
     /** Situação do quadro. TURNING = girando no lugar, sem translação (não há clipe de giro). */
     public enum Kind { IDLE, TURNING, WALK, RUN }
@@ -63,7 +65,7 @@ public final class GroundMovement {
      * @param runHeld     botão CORRER pressionado
      * @param canRun      postura permite correr (em pé, sem mirar, sem cura, sem disparo)
      * @param postureSpeedFactor fator de velocidade da postura (agachado 0,5; deitado 0,25)
-     * @param aiming      mira aberta: o corpo fica voltado para a câmera e só anda para frente
+     * @param aiming      mira aberta OU atirando: o corpo gira rápido para a câmera e só anda para frente
      */
     public void update(float dt, float jx, float jy, float camYawDeg, boolean runHeld, boolean canRun,
                        float postureSpeedFactor, boolean aiming) {
@@ -73,7 +75,7 @@ public final class GroundMovement {
             // mirando: o corpo fica voltado para a câmera e só anda para frente (no sentido da mira). Lateral e trás não
             // andam: não há strafe nem marcha à ré, e o corpo não gira para o analógico enquanto mira.
             desiredYawDeg = camYawDeg;
-            body.turnToward(dt, camYawDeg, turnDps);
+            body.turnToward(dt, camYawDeg, Math.max(turnDps, FACE_TURN_DPS));
             alignDeg = Math.abs(BodyFacing.shortestDeltaDeg(body.yawDeg(), camYawDeg));
             float forward = Math.max(0f, jy);
             float align = alignFactor(alignDeg);
