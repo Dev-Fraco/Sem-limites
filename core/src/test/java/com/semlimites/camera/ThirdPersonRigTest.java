@@ -182,6 +182,29 @@ class ThirdPersonRigTest {
     }
 
     @Test
+    void origemDaCameraSoMudaComOGiroDaCamera() {
+        // Regressão: o ombro usa a direita da CÂMERA. Com a câmera parada, a origem não muda (o corpo girar não entra aqui).
+        ThirdPersonRig rig = new ThirdPersonRig();
+        Vector3 pivot = new Vector3(0f, 1.5f, 0f);
+        Vector3 right = new Vector3();
+        rig.rightFlat(right);
+        Vector3 antes = rig.aimOrigin(pivot, right, new Vector3());
+        Vector3 depois = rig.aimOrigin(pivot, right, new Vector3());
+        assertEquals(0f, antes.dst(depois), 1e-6f, "mesma câmera, mesma origem");
+
+        rig.rotate(90f, 0f);
+        rig.rightFlat(right);
+        Vector3 girada = rig.aimOrigin(pivot, right, new Vector3());
+        assertEquals(rig.shoulderOffsetM(), girada.dst(pivot), 1e-5f, "distância do ombro ao pivô é constante");
+        assertTrue(antes.dst(girada) > 0.1f, "girar a câmera muda a origem");
+
+        rig.rotate(270f, 0f);
+        rig.rightFlat(right);
+        Vector3 volta = rig.aimOrigin(pivot, right, new Vector3());
+        assertEquals(0f, antes.dst(volta), 1e-4f, "360° de giro volta à mesma origem");
+    }
+
+    @Test
     void deslocamentoDoOmbroTemLimite() {
         ThirdPersonRig rig = new ThirdPersonRig();
         rig.setShoulderOffsetM(5f);

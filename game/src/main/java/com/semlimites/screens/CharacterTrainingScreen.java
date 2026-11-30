@@ -149,7 +149,6 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final Vector3 camRight = new Vector3();
     private final Vector3 camFwd = new Vector3();
     private final Vector3 bodyFwd = new Vector3();
-    private final Vector3 bodyRight = new Vector3();
     private final Vector3 vel = new Vector3();
     private final Vector3 tmp = new Vector3();
     private final Vector3 projected = new Vector3();
@@ -637,8 +636,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private void updateCamera(float dt) {
         pivot.set(playerPos).add(0f, posture.eyeM(), 0f);
         rig.forward(fwd);
-        // câmera sobre o ombro direito: a origem é o pivô deslocado à direita do corpo; a colisão sai dela
-        rig.aimOrigin(pivot, bodyRight, shoulderOrigin);
+        // câmera sobre o ombro direito: o deslocamento usa a direita da CÂMERA, não a do corpo. Assim, o personagem
+        // girar para o lado do movimento não faz a câmera orbitar em volta dele; só o giro da câmera a move.
+        rig.rightFlat(camRight);
+        rig.aimOrigin(pivot, camRight, shoulderOrigin);
         float dist = cameraCollision.resolve(dt, shoulderOrigin, fwd, rig.distanceM(), colliders);
         rig.cameraPosition(shoulderOrigin, dist, camPos);
         cam.position.set(camPos);
@@ -657,7 +658,6 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private void bodyVectors() {
         float y = MathUtils.degreesToRadians * ground.bodyYawDeg();
         bodyFwd.set(MathUtils.sin(y), 0f, MathUtils.cos(y));
-        bodyRight.set(-MathUtils.cos(y), 0f, MathUtils.sin(y));
     }
 
     /**
