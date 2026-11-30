@@ -37,6 +37,14 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+    // O backend LWJGL3 (desktop) chega aqui pelo :character. Seus metadados de plataforma
+    // (META-INF/macos, linux, windows, freebsd) aparecem duplicados e não servem ao APK.
+    packaging {
+        resources {
+            excludes += ['META-INF/macos/**', 'META-INF/linux/**', 'META-INF/windows/**', 'META-INF/freebsd/**']
+        }
+    }
+
     sourceSets {
         main {
             jniLibs.srcDirs = ['libs']
