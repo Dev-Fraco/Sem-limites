@@ -173,6 +173,30 @@ jobs:
             hud.log
           if-no-files-found: warn
 
+      # Combate: postura de ombro, recuo, tiros com clarão e traçador, assistência de mira (PADRÃO x CONTROLE TOTAL),
+      # retículas e corrida. Mais a inspeção de pose (câmera livre, sem efeito no jogo). Não reprova o build.
+      - name: Roteiro de combate e inspeção de pose (libGDX, Xvfb)
+        shell: bash -eo pipefail {0}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/combat-smoke/combate" "$GITHUB_WORKSPACE/combat-smoke/pose"
+          JAVA_OPTS="-Dsmoke.combat=true -Dsmoke.seconds=600 -Dsmoke.dir=$GITHUB_WORKSPACE/combat-smoke/combate" \
+            xvfb-run -a -s "-screen 0 2400x1200x24" desktop/build/install/desktop/bin/desktop 2>&1 | tee combate.log
+          JAVA_OPTS="-Dsmoke.pose=true -Dsmoke.seconds=600 -Dsmoke.dir=$GITHUB_WORKSPACE/combat-smoke/pose" \
+            xvfb-run -a -s "-screen 0 2400x1200x24" desktop/build/install/desktop/bin/desktop 2>&1 | tee pose.log
+          echo "registros de combate: $(grep -c '^HUD' combate.log)"
+          echo "exceções no combate: $(grep -c -i 'exception' combate.log || true)"
+
+      - name: Publicar evidência de combate
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: combate-evidencia
+          path: |
+            combat-smoke/
+            combate.log
+            pose.log
+          if-no-files-found: warn
+
       - name: Publicar capturas das poses
         if: always()
         uses: actions/upload-artifact@v7
