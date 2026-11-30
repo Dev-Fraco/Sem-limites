@@ -12,21 +12,22 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g3d.Environment;
-import com.badlogic.gdx.graphics.g3d.ModelInstance;
-import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
-import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight;
 import com.badlogic.gdx.graphics.g3d.Material;
 import com.badlogic.gdx.graphics.g3d.Model;
+import com.badlogic.gdx.graphics.g3d.ModelInstance;
+import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
+import net.mgsx.gltf.scene3d.attributes.PBRColorAttribute;
+import net.mgsx.gltf.scene3d.attributes.PBRFloatAttribute;
+import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight;
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.MathUtils;
-import com.badlogic.gdx.math.Rectangle;
-import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.math.collision.Ray;
 import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.semlimites.anim.LocomotionMachine;
+import com.semlimites.camera.AimZoom;
 import com.semlimites.camera.BodyFacing;
 import com.semlimites.camera.CameraCollision;
 import com.semlimites.camera.ThirdPersonRig;
@@ -34,46 +35,67 @@ import com.semlimites.character.CharacterAssets;
 import com.semlimites.character.CharacterRig;
 import com.semlimites.combat.BodyRegion;
 import com.semlimites.combat.Capsule;
+import com.semlimites.combat.Grenade;
 import com.semlimites.combat.ShotResolver;
 import com.semlimites.combat.SkeletonLayout;
-import com.semlimites.input.LookDrag;
-import com.semlimites.input.VirtualJoystick;
+import com.semlimites.hud.ButtonId;
+import com.semlimites.hud.HudInput;
+import com.semlimites.hud.HudLayout;
+import com.semlimites.hud.MobileHud;
+import com.semlimites.loot.LootBox;
+import com.semlimites.player.Inventory;
+import com.semlimites.player.PlayerVitals;
+import com.semlimites.player.Posture;
 import com.semlimites.training.TrainingBot;
 import com.semlimites.weapons.HoldPose;
 import com.semlimites.weapons.WeaponSpec;
 import com.semlimites.weapons.WeaponState;
 import com.semlimites.world.CircleMover;
 import com.semlimites.world.Colliders;
+import com.semlimites.world.DeployedWalls;
 import net.mgsx.gltf.scene3d.scene.Scene;
 import net.mgsx.gltf.scene3d.scene.SceneManager;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Sala de treinamento com o personagem humanoide real (módulo :character, gdx-gltf).
- * Jogador: controlado pelo analógico, gira com a câmera, colide com o cenário, anda, corre, pula, mantém os pés no
- * chão. Bot: segunda instância do mesmo modelo, parado em pose de repouso, invencível, com hitboxes por osso.
- * Cenário e munição continuam como antes. A versão com cápsula continua disponível (fallback).
+ * Sala de treinamento com o personagem humanoide real (módulo :character, gdx-gltf) e o HUD mobile de 16 controles.
+ *
+ * Controles: analógico (movimento relativo à câmera), correr (segurar), atirar (segurar: automático pela cadência),
+ * mirar (segurar: câmera mais fechada), pular, agachar e deitar (alternam), recarregar, granada (segurar para carregar,
+ * soltar para arremessar), kit médico (cura em 4 s), parede de proteção, mochila (painel com o inventário), coleta de
+ * caixa e de munição. Troca rápida e coleta de arma aparecem desativadas: não há segunda arma no projeto.
+ *
+ * Os toques passam por {@link HudInput} (um papel por dedo). A câmera é arrastada na metade direita, fora dos
+ * controles. O bot é invencível, como antes. A versão com cápsula continua disponível (fallback).
  */
 public class CharacterTrainingScreen extends ScreenAdapter {
-    static final float EYE_M = 1.5f;
     static final float WALK_MS = 1.6f;
     static final float RUN_MS = 4.2f;
     static final float ARENA_HALF_M = 28f;
     static final float BOT_Z_M = 20f;
     static final float LOOK_SENS = 0.18f;
-    /** Ponteiro usado pelo teste de fumaça para arrastar a câmera (não é um dedo real). */
-    private static final int SMOKE_POINTER = 4242;
-    private static final int NO_POINTER = -1;
     static final float POPUP_S = 1.2f;
     static final float RANGE_M = 150f;
+    static final float FLASH_S = 0.15f;
+    static final float BLAST_S = 0.35f;
+    static final float CHEST_M = 1.2f;
+    /** Ponteiro do teste de fumaça para arrastar a câmera (não é um dedo real). */
+    private static final int SMOKE_POINTER = 4242;
+    /** Caixas de loot: posição e conteúdo (munição, kits, granadas, paredes). */
+    private static final float[][] LOOT_SPOTS = {{-12f, -10f}, {12f, -6f}, {-14f, 18f}};
+    private static final int[][] LOOT_CONTENTS = {{60, 2, 1, 0}, {30, 1, 2, 1}, {90, 0, 0, 1}};
 
     private final Navigator game;
-    private final PerspectiveCamera cam = new PerspectiveCamera(67f, 1280f, 720f);
-    private final OrthographicCamera hud = new OrthographicCamera();
+    private final PerspectiveCamera cam = new PerspectiveCamera(AimZoom.FOV_NORMAL_DEG, 1280f, 720f);
+    private final OrthographicCamera hudCam = new OrthographicCamera();
     private final SceneManager sm;
     private final Environment env;
     private final ShapeRenderer shapes = new ShapeRenderer();
@@ -86,13 +108,20 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final CircleMover mover = new CircleMover(0.35f);
     private final CameraCollision cameraCollision = new CameraCollision();
     private final ThirdPersonRig rig = new ThirdPersonRig();
-    /** Corpo do jogador: gira com a câmera só enquanto o botão CORRER estiver pressionado. */
     private final BodyFacing body = new BodyFacing(0f);
-    private final LookDrag look = new LookDrag();
-    private final VirtualJoystick joystick = new VirtualJoystick(110f, 0.15f);
+    private final AimZoom aimZoom = new AimZoom();
+    private final Posture posture = new Posture();
+    private final PlayerVitals vitals = new PlayerVitals();
+    private final Inventory inv = new Inventory();
     private final WeaponState weapon = new WeaponState(WeaponSpec.trainingRifle());
     private final TrainingBot bot = new TrainingBot();
     private final LocomotionMachine loco = new LocomotionMachine();
+    private final DeployedWalls walls;
+    private final List<LootBox> loot = new ArrayList<>();
+    private final Map<LootBox, Scene> lootScenes = new HashMap<>();
+    private final List<Thrown> thrown = new ArrayList<>();
+    private final List<Blast> blasts = new ArrayList<>();
+    private Model lootModel, grenadeModel, blastModel;
 
     private final CharacterRig player;
     private final CharacterRig botRig;
@@ -111,24 +140,24 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final Vector3 bodyFwd = new Vector3();
     private final Vector3 bodyRight = new Vector3();
     private final Vector3 vel = new Vector3();
+    private final Vector3 tmp = new Vector3();
     private final Vector3 projected = new Vector3();
     private final Ray ray = new Ray();
 
-    private final Rectangle backBtn = new Rectangle();
-    private final Rectangle fireBtn = new Rectangle();
-    private final Rectangle reloadBtn = new Rectangle();
-    private final Rectangle sprintBtn = new Rectangle();
-    private final Rectangle jumpBtn = new Rectangle();
-    private final Vector2 joyCenter = new Vector2();
-    private final Vector2 joyKnob = new Vector2();
-
-    private int joyPointer = NO_POINTER, sprintPointer = NO_POINTER, firePointer = NO_POINTER;
+    private HudLayout layout = HudLayout.of(1280f, 720f);
+    private final HudInput input = new HudInput(layout);
+    private final MobileHud mobileHud = new MobileHud();
+    private final float[] flashS = new float[ButtonId.values().length];
+    private final Set<ButtonId> smokeHolds = EnumSet.noneOf(ButtonId.class);
+    private final Set<ButtonId> smokeTaps = EnumSet.noneOf(ButtonId.class);
     private boolean jumpRequested;
+    private float grenadeChargeS;
+    private boolean grenadeWasHeld;
+    private LootBox nearLoot;
+
     /** Entrada simulada (teste de fumaça): substitui o analógico real enquanto ativa. */
     private boolean smokeActive;
     private float smokeX, smokeY;
-    /** Botão CORRER simulado (teste de fumaça). */
-    private boolean smokeSprint;
 
     private final Array<Popup> popups = new Array<>();
     private String lastInfo = "";
@@ -148,64 +177,41 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         }
     }
 
-    private final InputAdapter input = new InputAdapter() {
+    /** Granada em voo: a física fica na {@link Grenade}; aqui só o desenho. */
+    private static final class Thrown {
+        final Grenade g;
+        final Scene scene;
+        Thrown(Grenade g, Scene scene) {
+            this.g = g;
+            this.scene = scene;
+        }
+    }
+
+    /** Clarão da explosão, só para ver onde a granada caiu. O dano é calculado à parte. */
+    private static final class Blast {
+        final Scene scene;
+        float left = BLAST_S;
+        Blast(Scene scene) {
+            this.scene = scene;
+        }
+    }
+
+    private final InputAdapter inputAdapter = new InputAdapter() {
         @Override
         public boolean touchDown(int x, int y, int pointer, int button) {
-            float sy = Gdx.graphics.getHeight() - y;
-            if (backBtn.contains(x, sy)) {
-                game.showLobby();
-                return true;
-            }
-            if (inCircle(x, sy, fireBtn)) {
-                firePointer = pointer;
-                shoot();
-                return true;
-            }
-            if (inCircle(x, sy, jumpBtn)) {
-                jumpRequested = true;
-                return true;
-            }
-            if (reloadBtn.contains(x, sy)) {
-                weapon.startReload();
-                return true;
-            }
-            if (sprintBtn.contains(x, sy) && sprintPointer == NO_POINTER) {
-                sprintPointer = pointer;
-                return true;
-            }
-            if (x < Gdx.graphics.getWidth() * 0.5f && joyPointer == NO_POINTER) {
-                joyPointer = pointer;
-                joyCenter.set(x, sy);
-                return true;
-            }
-            if (x >= Gdx.graphics.getWidth() * 0.5f) {
-                look.start(pointer, x, sy);     // ignorado se outro dedo já estiver arrastando a câmera
-            }
+            input.down(pointer, x, Gdx.graphics.getHeight() - y);
             return true;
         }
 
         @Override
         public boolean touchDragged(int x, int y, int pointer) {
-            float sy = Gdx.graphics.getHeight() - y;
-            if (pointer == joyPointer) {
-                joyKnob.set(x, sy);
-                joystick.setOffset(x - joyCenter.x, sy - joyCenter.y);
-            } else if (look.drag(pointer, x, sy, LOOK_SENS)) {
-                rig.rotate(look.yawDeltaDeg(), look.pitchDeltaDeg());
-                look.consumeDeltas();
-            }
+            input.dragged(pointer, x, Gdx.graphics.getHeight() - y);
             return true;
         }
 
         @Override
         public boolean touchUp(int x, int y, int pointer, int button) {
-            if (pointer == joyPointer) {
-                joyPointer = NO_POINTER;
-                joystick.reset();
-            }
-            look.end(pointer);
-            if (pointer == sprintPointer) sprintPointer = NO_POINTER;
-            if (pointer == firePointer) firePointer = NO_POINTER;
+            input.up(pointer);
             return true;
         }
     };
@@ -218,8 +224,13 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         env = sm.environment;
         env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.45f, 0.45f, 0.5f, 1f));
         env.add(new DirectionalLight().set(0.9f, 0.88f, 0.8f, -0.4f, -1f, -0.35f));
+        // luz de preenchimento: a principal aponta para baixo, então as faces verticais (paredes, coberturas, caixas)
+        // ficavam sem luz e apareciam pretas. Esta vem da direção oposta à câmera.
+        env.add(new DirectionalLight().set(0.32f, 0.33f, 0.36f, 0.3f, -0.25f, 0.9f));
+        walls = new DeployedWalls(colliders, ARENA_HALF_M);
 
         buildRoom();
+        buildLoot();
         player = new CharacterRig(assets);
         botRig = new CharacterRig(assets);
         // as duas instâncias seguram o fuzil (é o mesmo modelo, com a arma presa à mão direita)
@@ -240,10 +251,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private void buildRoom() {
         ModelBuilder mb = new ModelBuilder();
         long attrs = VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal;
-        Model floor = mb.createBox(60f, 0.1f, 60f, new Material(ColorAttribute.createDiffuse(0.30f, 0.33f, 0.28f, 1f)), attrs);
-        Model wall = mb.createBox(60f, 3f, 0.5f, new Material(ColorAttribute.createDiffuse(0.42f, 0.42f, 0.40f, 1f)), attrs);
-        Model cover = mb.createBox(2.4f, 1.2f, 0.7f, new Material(ColorAttribute.createDiffuse(0.36f, 0.27f, 0.18f, 1f)), attrs);
-        Model mark = mb.createBox(0.4f, 0.03f, 1.6f, new Material(ColorAttribute.createDiffuse(0.9f, 0.75f, 0.1f, 1f)), attrs);
+        Model floor = mb.createBox(60f, 0.1f, 60f, pbr(0.30f, 0.33f, 0.28f, 1f), attrs);
+        Model wall = mb.createBox(60f, 3f, 0.5f, pbr(0.42f, 0.42f, 0.40f, 1f), attrs);
+        Model cover = mb.createBox(2.4f, 1.2f, 0.7f, pbr(0.36f, 0.27f, 0.18f, 1f), attrs);
+        Model mark = mb.createBox(0.4f, 0.03f, 1.6f, pbr(0.9f, 0.75f, 0.1f, 1f), attrs);
         roomModels.add(floor);
         roomModels.add(wall);
         roomModels.add(cover);
@@ -271,11 +282,37 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         colliders.addBox(-6f, 0.6f, 8f, 2.4f, 1.2f, 0.7f);
         colliders.addBox(6f, 0.6f, 12f, 2.4f, 1.2f, 0.7f);
         colliders.addBox(-4f, 0.6f, 34f, 2.4f, 1.2f, 0.7f);
+
+        ModelBuilder gear = new ModelBuilder();
+        grenadeModel = gear.createSphere(0.12f, 0.12f, 0.12f, 12, 12,
+                pbr(0.2f, 0.25f, 0.2f, 1f), attrs);
+        blastModel = gear.createSphere(1.2f, 1.2f, 1.2f, 16, 16,
+                pbr(1f, 0.6f, 0.15f, 1f), attrs);
+        roomModels.add(grenadeModel);
+        roomModels.add(blastModel);
+    }
+
+    /** Caixas de loot: visual e colisão. Cada caixa tem o conteúdo de {@link #LOOT_CONTENTS}. */
+    private void buildLoot() {
+        lootModel = new ModelBuilder().createBox(0.9f, 0.7f, 0.6f,
+                pbr(0.48f, 0.36f, 0.2f, 1f),
+                VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal);
+        roomModels.add(lootModel);
+        for (int i = 0; i < LOOT_SPOTS.length; i++) {
+            float x = LOOT_SPOTS[i][0], z = LOOT_SPOTS[i][1];
+            int[] c = LOOT_CONTENTS[i];
+            LootBox box = new LootBox(x, z, c[0], c[1], c[2], c[3]);
+            loot.add(box);
+            Scene s = new Scene(new ModelInstance(lootModel, x, 0.35f, z));
+            sm.addScene(s);
+            lootScenes.put(box, s);
+            colliders.addBox(x, 0.35f, z, 0.9f, 0.7f, 0.6f);
+        }
     }
 
     @Override
     public void show() {
-        Gdx.input.setInputProcessor(input);
+        Gdx.input.setInputProcessor(inputAdapter);
     }
 
     @Override
@@ -283,12 +320,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         cam.viewportWidth = width;
         cam.viewportHeight = height;
         cam.update();
-        hud.setToOrtho(false, width, height);
-        fireBtn.set(width - 180f, 40f, 130f, 130f);
-        jumpBtn.set(width - 330f, 40f, 120f, 120f);
-        reloadBtn.set(width - 180f, 200f, 130f, 60f);
-        sprintBtn.set(width - 330f, 200f, 120f, 60f);
-        backBtn.set(20f, height - 72f, 170f, 52f);
+        hudCam.setToOrtho(false, width, height);
+        layout = HudLayout.of(width, height);
+        input.resize(layout);
     }
 
     @Override
@@ -297,7 +331,33 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         frames++;
         elapsed += dt;
         weapon.update(dt);
-        moveAndAnimate(dt);
+        vitals.update(dt);
+        posture.update(dt);
+        for (int i = 0; i < flashS.length; i++) flashS[i] = Math.max(0f, flashS[i] - dt);
+        if (input.consumeBack()) {
+            game.showLobby();
+            return;
+        }
+        // arrasto da câmera deste quadro (acumulado pelos toques desde o quadro anterior)
+        float[] look = input.takeLookDelta();
+        rig.rotate(look[0], look[1]);
+        nearLoot = LootBox.nearest(loot, playerPos.x, playerPos.z);
+        // corpo: gira com a câmera só com CORRER pressionado. Os vetores do corpo e da câmera valem para o quadro todo.
+        body.update(dt, rig.yawDeg(), held(ButtonId.RUN) && !input.isModal());
+        body.forwardFlat(bodyFwd);
+        body.rightFlat(bodyRight);
+        rig.forwardFlat(camFwd);
+        rig.rightFlat(camRight);
+        handleTaps();
+        boolean aiming = held(ButtonId.AIM) && !input.isModal();
+        boolean running = held(ButtonId.RUN) && posture.canRun() && !aiming && !vitals.isHealing() && !input.isModal();
+        if (held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing() && weapon.tryFire()) {
+            fireShot();
+        }
+        updateGrenadeHold(dt);
+        moveAndAnimate(dt, running);
+        aimZoom.update(dt, aiming);
+        updateGrenades(dt);
         updateCamera(dt);
 
         botRig.setPlacement(0f, BOT_Z_M, 180f);
@@ -308,6 +368,14 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         for (int i = popups.size - 1; i >= 0; i--) {
             popups.get(i).timeS -= dt;
             if (popups.get(i).timeS <= 0f) popups.removeIndex(i);
+        }
+        for (int i = blasts.size() - 1; i >= 0; i--) {
+            Blast b = blasts.get(i);
+            b.left -= dt;
+            if (b.left <= 0f) {
+                sm.removeScene(b.scene);
+                blasts.remove(i);
+            }
         }
 
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
@@ -320,27 +388,175 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         drawHud();
     }
 
-    /** Botão CORRER pressionado (ou teste de fumaça). A corrida depende deste estado, não da velocidade do analógico. */
-    private boolean sprintHeld() {
-        return smokeSprint || sprintPointer != NO_POINTER;
+    /** Controle sustentado por toque ou por teste de fumaça. */
+    private boolean held(ButtonId id) {
+        return input.isHeld(id) || smokeHolds.contains(id);
+    }
+
+    /** Toque de um controle TAP (uma vez por pressão), vindo do toque real ou do teste de fumaça. */
+    private boolean tap(ButtonId id) {
+        boolean real = input.consumeTap(id);
+        boolean sim = smokeTaps.remove(id);
+        return real || sim;
+    }
+
+    private void flash(ButtonId id) {
+        flashS[id.ordinal()] = FLASH_S;
+    }
+
+    /** Ações dos controles TAP. Cada uma só faz efeito se a ação for válida agora. */
+    private void handleTaps() {
+        if (input.isModal()) {
+            handlePanelTaps();
+            return;
+        }
+        if (tap(ButtonId.BACKPACK)) {
+            input.setModal(true);
+            flash(ButtonId.BACKPACK);
+        }
+        boolean airborne = loco.state() == LocomotionMachine.State.JUMP;
+        if (tap(ButtonId.CROUCH) && posture.toggleCrouch(airborne)) flash(ButtonId.CROUCH);
+        if (tap(ButtonId.PRONE) && posture.toggleProne(airborne)) flash(ButtonId.PRONE);
+        if (tap(ButtonId.JUMP) && canJump()) {
+            jumpRequested = true;
+            flash(ButtonId.JUMP);
+        }
+        if (tap(ButtonId.RELOAD) && weapon.startReload()) flash(ButtonId.RELOAD);
+        if (tap(ButtonId.MEDKIT) && vitals.startHeal(inv, weapon.isReloading())) flash(ButtonId.MEDKIT);
+        if (tap(ButtonId.WALL) && deployWall()) flash(ButtonId.WALL);
+        if (tap(ButtonId.PICK_BOX) && nearLoot != null && !nearLoot.isEmpty() && nearLoot.takeAll(inv, weapon) > 0) {
+            flash(ButtonId.PICK_BOX);
+            afterLoot();
+        }
+        if (tap(ButtonId.PICK_AMMO) && nearLoot != null && nearLoot.hasAmmo() && nearLoot.takeAmmo(weapon) > 0) {
+            flash(ButtonId.PICK_AMMO);
+            afterLoot();
+        }
+        // troca rápida e coleta de arma: sem efeito. O projeto tem um único modelo de arma (ver docs/integracao).
+        tap(ButtonId.SWAP);
+        tap(ButtonId.PICK_WEAPON);
+    }
+
+    /** Pular: no chão, em pé e sem cura em andamento. */
+    private boolean canJump() {
+        return loco.state() != LocomotionMachine.State.JUMP
+                && posture.stance() == Posture.Stance.STAND
+                && !vitals.isHealing();
+    }
+
+    /** Toques no painel da mochila: USAR KIT (se houver) e FECHAR. */
+    private void handlePanelTaps() {
+        float u = layout.unit;
+        float[] t;
+        while ((t = input.pollModalTap()) != null) {
+            float[] useKit = MobileHud.panelUseKit(layout.width, layout.height, u);
+            float[] close = MobileHud.panelClose(layout.width, layout.height, u);
+            if (inRect(useKit, t[0], t[1])) {
+                if (vitals.startHeal(inv, weapon.isReloading())) flash(ButtonId.MEDKIT);
+            } else if (inRect(close, t[0], t[1])) {
+                input.setModal(false);
+            }
+        }
+    }
+
+    /** Material PBR (o shader padrão do gdx-gltf não usa ColorAttribute: sem isso as peças aparecem pretas). */
+    private static Material pbr(float r, float g, float b, float a) {
+        return new Material(PBRColorAttribute.createBaseColorFactor(new Color(r, g, b, a)),
+                PBRFloatAttribute.createMetallic(0f), PBRFloatAttribute.createRoughness(0.9f));
+    }
+
+    private static boolean inRect(float[] r, float x, float y) {
+        return x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
+    }
+
+    private void afterLoot() {
+        if (nearLoot != null && nearLoot.isEmpty()) {
+            Scene s = lootScenes.remove(nearLoot);
+            if (s != null) sm.removeScene(s);
+        }
+    }
+
+    /** Parede à frente do corpo: só se houver parede no inventário e o lugar estiver livre. */
+    private boolean deployWall() {
+        if (inv.walls() == 0) return false;
+        Vector3 c = DeployedWalls.spot(playerPos, bodyFwd.x, bodyFwd.z, tmp);
+        if (!walls.canPlace(c, bodyFwd.x, bodyFwd.z, playerPos)) return false;
+        walls.placeAt(c, bodyFwd.x, bodyFwd.z, playerPos);
+        inv.takeWall();
+        float[] s = DeployedWalls.size(bodyFwd.x, bodyFwd.z);
+        Model m = new ModelBuilder().createBox(s[0], s[1], s[2],
+                pbr(0.55f, 0.6f, 0.68f, 1f),
+                VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal);
+        roomModels.add(m);
+        sm.addScene(new Scene(new ModelInstance(m, c.x, s[1] / 2f, c.z)));
+        lastInfo = "PAREDE IMPLANTADA";
+        return true;
+    }
+
+    /** Granada: carrega enquanto o botão está pressionado e arremessa ao soltar. */
+    private void updateGrenadeHold(float dt) {
+        if (held(ButtonId.GRENADE) && !input.isModal()) {
+            grenadeChargeS = Math.min(Grenade.CHARGE_S, grenadeChargeS + dt);
+            grenadeWasHeld = true;
+        } else if (grenadeWasHeld) {
+            grenadeWasHeld = false;
+            if (inv.takeGrenade()) {
+                Vector3 origin = new Vector3(playerPos).add(0f, CHEST_M, 0f).mulAdd(camFwd, 0.3f);
+                Grenade g = Grenade.throwFrom(origin, fwd, grenadeChargeS / Grenade.CHARGE_S);
+                Scene s = new Scene(new ModelInstance(grenadeModel, origin.x, origin.y, origin.z));
+                sm.addScene(s);
+                thrown.add(new Thrown(g, s));
+                lastInfo = "GRANADA ARREMESSADA";
+            }
+            grenadeChargeS = 0f;
+        }
+    }
+
+    /** Física das granadas e explosões: dano ao jogador e ao bot, com linha de visão. */
+    private void updateGrenades(float dt) {
+        for (int i = thrown.size() - 1; i >= 0; i--) {
+            Thrown t = thrown.get(i);
+            boolean boom = t.g.update(dt, colliders);
+            Vector3 p = t.g.position();
+            t.scene.modelInstance.transform.setTranslation(p);
+            if (boom) {
+                explode(p);
+                sm.removeScene(t.scene);
+                thrown.remove(i);
+            }
+        }
+    }
+
+    private void explode(Vector3 p) {
+        Vector3 chest = new Vector3(playerPos).add(0f, CHEST_M, 0f);
+        float dp = Grenade.damageTo(p, chest, colliders);
+        if (dp > 0f) vitals.damage(dp);
+        Vector3 torso = bones.get("Spine1");
+        float db = Grenade.damageTo(p, torso == null ? new Vector3(0f, 1.2f, BOT_Z_M) : torso, colliders);
+        bot.explosionDamage(db);
+        Scene s = new Scene(new ModelInstance(blastModel, p.x, p.y + 0.2f, p.z));
+        sm.addScene(s);
+        blasts.add(new Blast(s));
+        lastInfo = "EXPLOSAO: jogador -" + f(dp) + "  bot -" + f(db);
+        System.out.println("GRANADA explosao em " + f(p.x) + "," + f(p.z) + " dano_jogador=" + f(dp) + " dano_bot=" + f(db));
     }
 
     /**
      * Analógico → velocidade no mundo (relativa à câmera) → colisão → estado de locomoção → clipe.
-     * O corpo gira para a câmera só com o botão CORRER ({@link BodyFacing}). A locomoção (andar, strafe) é lida em
-     * relação ao corpo, então o clipe sempre corresponde ao movimento que aparece na tela.
+     * A locomoção (andar, strafe, marcha à ré) é lida em relação ao corpo, então o clipe corresponde ao movimento
+     * visível. Agachado e deitado andam mais devagar ({@link Posture#speedFactor()}).
      */
-    private void moveAndAnimate(float dt) {
-        rig.forwardFlat(camFwd);
-        rig.rightFlat(camRight);
-        float jx = smokeActive ? smokeX : joystick.x();
-        float jy = smokeActive ? smokeY : joystick.y();
+    private void moveAndAnimate(float dt, boolean running) {
+        // deitado: o corpo fica no chão e não anda (não há clipe de rastejar; ver docs/integracao/hud-mobile.md)
+        boolean prone = posture.stance() == Posture.Stance.PRONE;
+        player.setLying(prone);
+        float jx = smokeActive ? smokeX : (input.isModal() || prone ? 0f : input.joyX());
+        float jy = smokeActive ? smokeY : (input.isModal() || prone ? 0f : input.joyY());
         float mag = (float) Math.sqrt(jx * jx + jy * jy);
-        boolean sprint = sprintHeld();
         // strafe (lateral) anda na velocidade de caminhada: o clipe strafe foi feito nessa velocidade
         boolean lateralIntent = Math.abs(jx) > Math.abs(jy) * 1.5f;
-        boolean running = sprint && !lateralIntent;
-        float speed = (running ? RUN_MS : WALK_MS) * Math.min(1f, mag);
+        boolean run = running && !lateralIntent;
+        float speed = (run ? RUN_MS : WALK_MS) * Math.min(1f, mag) * posture.speedFactor();
         vel.set(camRight).scl(jx * speed).mulAdd(camFwd, jy * speed);
         before.set(playerPos);
         if (mag > 0.01f) {
@@ -350,16 +566,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         playerPos.z = MathUtils.clamp(playerPos.z, -ARENA_HALF_M, ARENA_HALF_M);
         float dx = (playerPos.x - before.x) / Math.max(dt, 1e-4f);
         float dz = (playerPos.z - before.z) / Math.max(dt, 1e-4f);
-
-        body.update(dt, rig.yawDeg(), sprint);
-        body.forwardFlat(bodyFwd);
-        body.rightFlat(bodyRight);
         float forwardMs = dx * bodyFwd.x + dz * bodyFwd.z;
         float lateralMs = dx * bodyRight.x + dz * bodyRight.z;
 
         boolean jump = jumpRequested;
         jumpRequested = false;
-        loco.update(dt, forwardMs, lateralMs, running, true, jump);
+        loco.update(dt, forwardMs, lateralMs, run, true, jump);
         if (loco.state() != lastState) {
             lastState = loco.state();
         }
@@ -378,22 +590,23 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             lastJumpMaxFootM = jumpMaxFootM;
             jumpMaxFootM = -1f;
         }
+        nearLoot = LootBox.nearest(loot, playerPos.x, playerPos.z);
     }
 
     private void updateCamera(float dt) {
-        pivot.set(playerPos).add(0f, EYE_M, 0f);
+        pivot.set(playerPos).add(0f, posture.eyeM(), 0f);
         rig.forward(fwd);
         float dist = cameraCollision.resolve(dt, pivot, fwd, rig.distanceM(), colliders);
         rig.cameraPosition(pivot, dist, camPos);
         cam.position.set(camPos);
         cam.direction.set(fwd);
         cam.up.set(0f, 1f, 0f);
+        cam.fieldOfView = aimZoom.fovDeg();
         cam.update();
     }
 
-    /** Tiro do botão FOGO: raio do centro da câmera contra as cápsulas do bot e contra as paredes. */
-    private void shoot() {
-        if (!weapon.tryFire()) return;
+    /** Um tiro (cadência e munição já validadas por {@link WeaponState#tryFire()}). */
+    private void fireShot() {
         ray.set(camPos, fwd);
         ShotResolver.Result r = ShotResolver.resolveCapsules(ray, RANGE_M, colliders, botCapsules);
         if (r.kind == ShotResolver.Kind.BODY) {
@@ -407,6 +620,13 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         }
     }
 
+    /** Teste de fumaça: um tiro, sem o botão. */
+    private void shoot() {
+        if (weapon.tryFire()) fireShot();
+    }
+
+    // --- teste de fumaça (roteiros em DesktopLauncher). Mesmos handlers e coordenadas de tela do toque real. ---
+
     /** Teste de fumaça: entrada do analógico simulada (x = direita, y = frente), em -1..1. */
     public void smokeJoystick(float x, float y) {
         smokeActive = true;
@@ -414,10 +634,102 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         smokeY = y;
     }
 
-    /**
-     * Teste de fumaça: aponta a câmera para o tronco do bot. A câmera orbita o pivô, então a origem do raio muda
-     * com o yaw: a mira é refeita algumas vezes, cada uma com a posição da câmera já girada.
-     */
+    /** Teste de fumaça: volta a usar o analógico e os botões reais (desliga a entrada simulada). */
+    public void smokeRealInput() {
+        smokeActive = false;
+        smokeHolds.clear();
+        smokeTaps.clear();
+    }
+
+    /** Teste de fumaça: botão de segurar (correr, mirar, atirar, granada) pressionado ou solto. */
+    public void smokeHold(ButtonId id, boolean on) {
+        if (on) smokeHolds.add(id);
+        else smokeHolds.remove(id);
+    }
+
+    /** Teste de fumaça: correr pressionado ou solto (atalho de {@link #smokeHold}). */
+    public void smokeSprint(boolean on) {
+        smokeHold(ButtonId.RUN, on);
+    }
+
+    /** Teste de fumaça: um acionamento de controle TAP (pular, agachar, recarregar, kit, parede...). */
+    public void smokePress(ButtonId id) {
+        smokeTaps.add(id);
+    }
+
+    /** Teste de fumaça: pulo pedido (mesmo caminho do botão PULAR). */
+    public void smokeJump() {
+        smokePress(ButtonId.JUMP);
+    }
+
+    /** Coordenadas de tela (origem em cima à esquerda, como o toque) do centro de um controle. */
+    public float[] smokeSpot(ButtonId id) {
+        if (id == ButtonId.JOYSTICK) return new float[]{layout.joyCx, Gdx.graphics.getHeight() - layout.joyCy};
+        HudLayout.Spot s = layout.spot(id);
+        return new float[]{s.cx, Gdx.graphics.getHeight() - s.cy};
+    }
+
+    /** Centro de um botão do painel da mochila (USAR KIT ou FECHAR), em coordenadas de tela. */
+    public float[] smokePanelCenter(boolean useKit) {
+        float[] r = useKit ? MobileHud.panelUseKit(layout.width, layout.height, layout.unit)
+                : MobileHud.panelClose(layout.width, layout.height, layout.unit);
+        return new float[]{r[0] + r[2] / 2f, layout.height - (r[1] + r[3] / 2f)};
+    }
+
+    /** Teste de fumaça: estado de um controle (para as capturas e para o log). */
+    public String smokeLook(ButtonId id) {
+        return looks()[id.ordinal()].name();
+    }
+
+    /** Toque de teste com ponteiro explícito, pelo mesmo {@link HudInput} do jogo (y em coordenadas de tela). */
+    public void smokeTouchDown(int pointer, int x, int y) {
+        input.down(pointer, x, Gdx.graphics.getHeight() - y);
+    }
+
+    public void smokeTouchDragged(int pointer, int x, int y) {
+        input.dragged(pointer, x, Gdx.graphics.getHeight() - y);
+    }
+
+    public void smokeTouchUp(int pointer, int x, int y) {
+        input.up(pointer);
+    }
+
+    /** Teste de fumaça: um arrasto de câmera pelo toque (dx para a direita, dy para cima, em pixels). */
+    public void smokeDrag(float dxPx, float dyPx) {
+        float cx = 800f, cy = 300f;      // metade direita, fora dos controles, em 1280x720
+        input.down(SMOKE_POINTER, cx, cy);
+        input.dragged(SMOKE_POINTER, cx + dxPx, cy + dyPx);
+        float[] d = input.takeLookDelta();
+        rig.rotate(d[0], d[1]);
+        input.up(SMOKE_POINTER);
+    }
+
+    /** Teste de fumaça: gira só a câmera até um yaw (o jogador fica como está). */
+    public void smokeCameraYaw(float yawDeg) {
+        rig.rotate(BodyFacing.shortestDeltaDeg(rig.yawDeg(), yawDeg), 0f);
+    }
+
+    /** Teste de fumaça: posiciona o jogador e gira a câmera até um yaw. */
+    public void smokePlace(float x, float z, float yawDeg) {
+        playerPos.set(x, 0f, z);
+        rig.rotate(BodyFacing.shortestDeltaDeg(rig.yawDeg(), yawDeg), 0f);
+        updateCamera(0f);
+    }
+
+    /** Teste de fumaça: dá itens ao jogador (kits, granadas, paredes) e munição à reserva. */
+    public void smokeGive(int kits, int grenades, int walls, int ammo) {
+        inv.addMedkits(kits);
+        inv.addGrenades(grenades);
+        inv.addWalls(walls);
+        weapon.addReserve(ammo);
+    }
+
+    /** Teste de fumaça: dano no jogador (interrompe a cura, como o dano real). */
+    public void smokeDamage(float amount) {
+        vitals.damage(amount);
+    }
+
+    /** Teste de fumaça: aponta a câmera para o tronco do bot (a mira é refeita com a câmera já girada). */
     public void smokeAimAtBot() {
         Vector3 torso = botRig.node("Spine1") == null ? null
                 : botRig.node("Spine1").globalTransform.getTranslation(new Vector3()).mul(botRig.inst.transform);
@@ -433,45 +745,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         updateCamera(0f);
     }
 
-    /**
-     * Teste de fumaça: um arrasto da câmera de (0,0) até (dxPx, dyPx), pelo mesmo {@link LookDrag} do toque.
-     * Y para cima, como no toque.
-     */
-    public void smokeDrag(float dxPx, float dyPx) {
-        if (!look.start(SMOKE_POINTER, 0f, 0f)) return;   // um dedo real já está arrastando a câmera
-        look.drag(SMOKE_POINTER, dxPx, dyPx, LOOK_SENS);
-        rig.rotate(look.yawDeltaDeg(), look.pitchDeltaDeg());
-        look.end(SMOKE_POINTER);
-    }
-
-    /** Teste de fumaça: posiciona o jogador e gira a câmera até um yaw (sem passar pela animação). */
-    public void smokePlace(float x, float z, float yawDeg) {
-        playerPos.set(x, 0f, z);
-        rig.rotate(BodyFacing.shortestDeltaDeg(rig.yawDeg(), yawDeg), 0f);
-        updateCamera(0f);
-    }
-
-    /** Teste de fumaça: volta a usar o analógico e os botões reais (desliga a entrada simulada). */
-    public void smokeRealInput() {
-        smokeActive = false;
-        smokeSprint = false;
-    }
-
-    /** Teste de fumaça: eventos de toque com ponteiro explícito, pelos mesmos handlers do jogo (coordenadas de tela). */
-    public void smokeTouchDown(int pointer, int x, int y) { input.touchDown(x, y, pointer, 0); }
-
-    public void smokeTouchDragged(int pointer, int x, int y) { input.touchDragged(x, y, pointer); }
-
-    public void smokeTouchUp(int pointer, int x, int y) { input.touchUp(x, y, pointer, 0); }
-
-    /** Teste de fumaça: botão CORRER pressionado ou solto. */
-    public void smokeSprint(boolean on) {
-        smokeSprint = on;
-    }
-
-    /** Teste de fumaça: pulo pedido (mesmo caminho do botão PULAR). */
-    public void smokeJump() {
-        jumpRequested = true;
+    /** Teste de fumaça: um tiro (passa pelo mesmo caminho de cadência e munição). */
+    public String smokeShot() {
+        shoot();
+        return status() + " | " + lastInfo;
     }
 
     /** Estado para logs e testes (sem GL). */
@@ -481,20 +758,22 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         return "estado=" + loco.state() + " clipe=" + loco.clipName() + " modo=" + player.mode()
                 + " jogador=(" + f(playerPos.x) + "," + f(playerPos.z) + ") pés_mundo_y=" + f(player.lowestFootY() + player.rootYValue())
                 + " | corpo_yaw=" + f(body.yawDeg()) + " camera_yaw=" + f(rig.yawDeg()) + " camera_pitch=" + f(rig.pitchDeg())
-                + " camera_dist=" + f(cameraCollision.currentM()) + " correr=" + sprintHeld()
-                + " joystick=(" + f(joystick.x()) + "," + f(joystick.y()) + ")"
-                + " mao_dir_erro_m=" + String.format(java.util.Locale.ROOT, "%.4f", player.holdReport().rightErrM) + " mao_esq_erro_m=" + String.format(java.util.Locale.ROOT, "%.4f", player.holdReport().leftErrM)
-                + " | bot: acertos=" + bot.hits() + " dano=" + (int) bot.totalDamage()
+                + " camera_dist=" + f(cameraCollision.currentM()) + " fov=" + f(cam.fieldOfView)
+                + " correr=" + held(ButtonId.RUN) + " mirar=" + held(ButtonId.AIM)
+                + " postura=" + posture.stance() + " joystick=(" + f(input.joyX()) + "," + f(input.joyY()) + ")"
+                + " mao_dir_erro_m=" + String.format(Locale.ROOT, "%.4f", player.holdReport().rightErrM)
+                + " mao_esq_erro_m=" + String.format(Locale.ROOT, "%.4f", player.holdReport().leftErrM)
+                + " | vida=" + f(vitals.hp()) + " curando=" + vitals.isHealing()
+                + " kits=" + inv.medkits() + " granadas=" + inv.grenades() + " paredes=" + inv.walls()
+                + " paredes_na_sala=" + walls.count() + " caixas=" + loot.size()
+                + " pente=" + weapon.magazine() + " reserva=" + weapon.reserve()
+                + " caixa_ao_alcance=" + (nearLoot == null ? "nao" : "sim(" + nearLoot.medkits() + "kit,"
+                + nearLoot.grenades() + "gr," + nearLoot.walls() + "par," + nearLoot.ammo() + "bal)")
+                + " modal=" + input.isModal() + " | bot: acertos=" + bot.hits() + " dano=" + (int) bot.totalDamage()
                 + " cabeças=" + bot.headshots() + " último=" + bot.lastRegion()
                 + " quadril=" + (hips == null ? "-" : "(" + f(hips.x) + "," + f(hips.y) + "," + f(hips.z) + ")")
                 + " cápsulas=" + botCapsules.size()
                 + " pulo_altura_max_pés=" + f(lastJumpMaxFootM);
-    }
-
-    /** Um tiro automático (teste de fumaça do desktop). Devolve o status após o tiro. */
-    public String smokeShot() {
-        shoot();
-        return status() + " | " + lastInfo;
     }
 
     /** Captura do quadro atual para arquivo PNG (teste de fumaça). */
@@ -508,53 +787,81 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         pm.dispose();
     }
 
+    /** Fonte do HUD, escalada pela unidade do layout (acompanha a resolução da tela). */
+    private void hudFont(float base) {
+        font.getData().setScale(base * layout.unit);
+    }
+
     private static String f(float v) {
-        return String.format(java.util.Locale.ROOT, "%.2f", v);
+        return String.format(Locale.ROOT, "%.2f", v);
+    }
+
+    // --- HUD ---
+
+    /** Estado visual de cada controle neste quadro. */
+    private MobileHud.Look[] looks() {
+        MobileHud.Look[] l = new MobileHud.Look[ButtonId.values().length];
+        java.util.Arrays.fill(l, MobileHud.Look.NORMAL);
+        boolean airborne = loco.state() == LocomotionMachine.State.JUMP;
+        boolean aiming = held(ButtonId.AIM);
+        boolean reloading = weapon.isReloading();
+        boolean noAmmo = weapon.magazine() == 0 && weapon.reserve() == 0;
+        set(l, ButtonId.RUN, !posture.canRun() || vitals.isHealing() ? MobileHud.Look.DISABLED
+                : held(ButtonId.RUN) && !aiming ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.AIM, held(ButtonId.AIM) ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.FIRE, vitals.isHealing() || noAmmo ? MobileHud.Look.DISABLED
+                : held(ButtonId.FIRE) ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.JUMP, airborne || !posture.canRun() || vitals.isHealing() ? MobileHud.Look.DISABLED
+                : flashS[ButtonId.JUMP.ordinal()] > 0f ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.CROUCH, airborne ? MobileHud.Look.DISABLED
+                : posture.stance() == Posture.Stance.CROUCH ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.PRONE, airborne ? MobileHud.Look.DISABLED
+                : posture.stance() == Posture.Stance.PRONE ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.RELOAD, reloading ? MobileHud.Look.BUSY
+                : weapon.magazine() == weapon.spec().magazine || weapon.reserve() == 0 ? MobileHud.Look.DISABLED
+                : flashS[ButtonId.RELOAD.ordinal()] > 0f ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.SWAP, MobileHud.Look.DISABLED);
+        set(l, ButtonId.WALL, inv.walls() == 0 || !walls.canPlace(DeployedWalls.spot(playerPos, bodyFwd.x, bodyFwd.z, tmp), bodyFwd.x, bodyFwd.z, playerPos)
+                ? MobileHud.Look.DISABLED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.GRENADE, inv.grenades() == 0 ? MobileHud.Look.DISABLED
+                : held(ButtonId.GRENADE) ? MobileHud.Look.BUSY : MobileHud.Look.NORMAL);
+        set(l, ButtonId.MEDKIT, vitals.isHealing() ? MobileHud.Look.BUSY
+                : vitals.canHeal(inv, reloading) ? MobileHud.Look.NORMAL : MobileHud.Look.DISABLED);
+        set(l, ButtonId.BACKPACK, input.isModal() ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.PICK_BOX, nearLoot == null || nearLoot.isEmpty() ? MobileHud.Look.DISABLED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.PICK_AMMO, nearLoot == null || !nearLoot.hasAmmo() ? MobileHud.Look.DISABLED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.PICK_WEAPON, MobileHud.Look.DISABLED);
+        return l;
+    }
+
+    private static void set(MobileHud.Look[] l, ButtonId id, MobileHud.Look v) {
+        l[id.ordinal()] = v;
     }
 
     private void drawHud() {
         int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
-        hud.update();
-        shapes.setProjectionMatrix(hud.combined);
-        shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(0f, 0f, 0f, 0.5f);
-        shapes.rect(backBtn.x, backBtn.y, backBtn.width, backBtn.height);
-        shapes.rect(reloadBtn.x, reloadBtn.y, reloadBtn.width, reloadBtn.height);
-        if (sprintHeld()) shapes.setColor(0.9f, 0.65f, 0.1f, 0.75f);
-        shapes.rect(sprintBtn.x, sprintBtn.y, sprintBtn.width, sprintBtn.height);
-        shapes.setColor(0f, 0f, 0f, 0.5f);
-        shapes.setColor(0.8f, 0.2f, 0.15f, 0.7f);
-        shapes.ellipse(fireBtn.x, fireBtn.y, fireBtn.width, fireBtn.height, 48);
-        shapes.setColor(0.2f, 0.5f, 0.8f, 0.7f);
-        shapes.ellipse(jumpBtn.x, jumpBtn.y, jumpBtn.width, jumpBtn.height, 48);
-        if (joyPointer != -1) {
-            shapes.setColor(1f, 1f, 1f, 0.25f);
-            shapes.ellipse(joyCenter.x - 110f, joyCenter.y - 110f, 220f, 220f, 48);
-            shapes.setColor(1f, 1f, 1f, 0.6f);
-            shapes.ellipse(joyKnob.x - 30f, joyKnob.y - 30f, 60f, 60f, 24);
-        }
-        shapes.setColor(1f, 1f, 1f, 0.9f);
-        shapes.rect(w / 2f - 12f, h / 2f - 1f, 24f, 2f);
-        shapes.rect(w / 2f - 1f, h / 2f - 12f, 2f, 24f);
-        shapes.end();
-
-        batch.setProjectionMatrix(hud.combined);
+        hudCam.update();
+        batch.setProjectionMatrix(hudCam.combined);
         batch.begin();
-        font.getData().setScale(1.4f);
+        mobileHud.draw(batch, layout, input, looks());
+        batch.end();
+
+        batch.setProjectionMatrix(hudCam.combined);
+        batch.begin();
+        hudFont(1.4f);
         font.setColor(Color.WHITE);
-        drawCentered("VOLTAR", backBtn);
-        drawCentered("RECARREGAR", reloadBtn);
-        drawCentered("CORRER", sprintBtn);
-        drawCentered("FOGO", fireBtn);
-        drawCentered("PULAR", jumpBtn);
-        font.getData().setScale(1.4f);
+        drawCentered("VOLTAR", layout.back.x, layout.back.y, layout.back.w, layout.back.h);
+        hudFont(1.4f);
         font.draw(batch, "PENTE " + weapon.magazine() + " / RESERVA " + weapon.reserve()
                 + (weapon.isReloading() ? "  RECARREGANDO" : ""), 20f, h - 100f);
-        font.draw(batch, "PERSONAGEM: " + loco.state() + "  (clipe: " + (loco.clipName() == null ? "repouso" : loco.clipName()) + ")", 20f, h - 130f);
+        font.draw(batch, "VIDA " + (int) vitals.hp() + (vitals.isHealing() ? "  CURANDO" : "")
+                + "   KITS " + inv.medkits() + "   GRANADAS " + inv.grenades() + "   PAREDES " + inv.walls()
+                + "   POSTURA " + postureName(), 20f, h - 130f);
+        font.draw(batch, "PERSONAGEM: " + loco.state() + "  (clipe: " + (loco.clipName() == null ? "repouso" : loco.clipName()) + ")", 20f, h - 160f);
         font.draw(batch, "BOT: VIDA INFINITA  ACERTOS " + bot.hits() + "  DANO " + (int) bot.totalDamage()
-                + "  CABECAS " + bot.headshots(), 20f, h - 160f);
-        font.draw(batch, lastInfo, 20f, h - 190f);
-        font.getData().setScale(1.8f);
+                + "  CABECAS " + bot.headshots(), 20f, h - 190f);
+        font.draw(batch, lastInfo, 20f, h - 220f);
+        hudFont(1.8f);
         for (int i = 0; i < popups.size; i++) {
             Popup p = popups.get(i);
             projected.set(p.at);
@@ -563,17 +870,55 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             font.draw(batch, p.text, projected.x, h - projected.y);
         }
         batch.end();
+        if (input.isModal()) drawBackpack(w, h);
     }
 
-    private void drawCentered(String text, Rectangle r) {
+    private String postureName() {
+        switch (posture.stance()) {
+            case CROUCH: return "AGACHADO";
+            case PRONE: return "DEITADO";
+            default: return "EM PE";
+        }
+    }
+
+    /** Painel da mochila: armas, munição, kits, granadas, paredes, equipamentos e outros itens. */
+    private void drawBackpack(int w, int h) {
+        float u = layout.unit;
+        float[] box = MobileHud.panelBox(w, h, u);
+        hudCam.update();
+        shapes.setProjectionMatrix(hudCam.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        shapes.setColor(0.05f, 0.06f, 0.07f, 0.9f);
+        shapes.rect(box[0], box[1], box[2], box[3]);
+        float[] useKit = MobileHud.panelUseKit(w, h, u);
+        float[] close = MobileHud.panelClose(w, h, u);
+        shapes.setColor(inv.medkits() > 0 && vitals.canHeal(inv, weapon.isReloading()) ? new Color(0.2f, 0.5f, 0.3f, 0.9f) : new Color(0.25f, 0.25f, 0.25f, 0.6f));
+        shapes.rect(useKit[0], useKit[1], useKit[2], useKit[3]);
+        shapes.setColor(0.45f, 0.2f, 0.18f, 0.9f);
+        shapes.rect(close[0], close[1], close[2], close[3]);
+        shapes.end();
+        batch.setProjectionMatrix(hudCam.combined);
+        batch.begin();
+        hudFont(1.4f);
+        font.setColor(Color.WHITE);
+        float x = box[0] + 40f * u, y = box[1] + box[3] - 40f * u;
+        hudFont(1.2f);
+        font.draw(batch, "MOCHILA", x, y);
+        font.draw(batch, "Armas: RIFLE DE TREINO  (pente " + weapon.magazine() + ")", x, y - 34f * u);
+        font.draw(batch, "Municao: reserva " + weapon.reserve(), x, y - 64f * u);
+        font.draw(batch, "Kits medicos: " + inv.medkits() + " de " + Inventory.MEDKIT_MAX, x, y - 94f * u);
+        font.draw(batch, "Granadas: " + inv.grenades() + " de " + Inventory.GRENADE_MAX, x, y - 124f * u);
+        font.draw(batch, "Paredes: " + inv.walls() + " de " + Inventory.WALL_MAX, x, y - 154f * u);
+        font.draw(batch, "Equipamentos e outros itens: nenhum", x, y - 184f * u);
+        hudFont(1.4f);
+        drawCentered("USAR KIT MEDICO", useKit[0], useKit[1], useKit[2], useKit[3]);
+        drawCentered("FECHAR", close[0], close[1], close[2], close[3]);
+        batch.end();
+    }
+
+    private void drawCentered(String text, float x, float y, float rw, float rh) {
         glyph.setText(font, text);
-        font.draw(batch, text, r.x + (r.width - glyph.width) / 2f, r.y + (r.height + glyph.height) / 2f);
-    }
-
-    private static boolean inCircle(float x, float y, Rectangle r) {
-        float cx = r.x + r.width / 2f, cy = r.y + r.height / 2f;
-        float dx = x - cx, dy = y - cy;
-        return dx * dx + dy * dy <= (r.width / 2f) * (r.width / 2f);
+        font.draw(batch, text, x + (rw - glyph.width) / 2f, y + (rh + glyph.height) / 2f);
     }
 
     @Override
@@ -589,6 +934,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         shapes.dispose();
         batch.dispose();
         font.dispose();
+        mobileHud.dispose();
         for (Model m : roomModels) m.dispose();
     }
 }
