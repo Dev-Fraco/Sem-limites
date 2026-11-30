@@ -26,7 +26,6 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Array;
-import com.semlimites.SemLimitesGame;
 import com.semlimites.camera.CameraCollision;
 import com.semlimites.camera.ThirdPersonRig;
 import com.semlimites.combat.BodyRegion;
@@ -52,7 +51,7 @@ public class TrainingScreen extends ScreenAdapter {
     private static final float LOOK_SENS = 0.18f;
     private static final float POPUP_S = 1.2f;
 
-    private final SemLimitesGame game;
+    private final Navigator game;
     private final PerspectiveCamera world = new PerspectiveCamera(67f, 1280f, 720f);
     private final OrthographicCamera hud = new OrthographicCamera();
     private final Environment env = new Environment();
@@ -167,7 +166,7 @@ public class TrainingScreen extends ScreenAdapter {
     };
     private int firePointer = -1;
 
-    public TrainingScreen(SemLimitesGame game) {
+    public TrainingScreen(Navigator game) {
         this.game = game;
         env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.45f, 0.45f, 0.48f, 1f));
         env.add(new DirectionalLight().set(0.85f, 0.82f, 0.75f, -0.4f, -1f, -0.35f));

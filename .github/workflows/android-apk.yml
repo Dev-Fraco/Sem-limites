@@ -75,6 +75,24 @@ jobs:
         if: always()
         run: grep -E "^CHECK" character.log || true
 
+      - name: Roteiro da sala de treinamento (libGDX, Xvfb)
+        run: |
+          ./gradlew :desktop:installDist --no-daemon --stacktrace
+          JAVA_OPTS="-Dsmoke.seconds=16 -Dsmoke.dir=$GITHUB_WORKSPACE/smoke" \
+            xvfb-run -a -s "-screen 0 1280x720x24" desktop/build/install/desktop/bin/desktop | tee smoke.log
+          grep -c "SMOKE" smoke.log
+          grep -E "SMOKE tiro" smoke.log
+
+      - name: Publicar capturas do roteiro
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sala-treinamento-capturas
+          path: |
+            smoke/
+            smoke.log
+          if-no-files-found: warn
+
       - name: Publicar capturas das poses
         if: always()
         uses: actions/upload-artifact@v4

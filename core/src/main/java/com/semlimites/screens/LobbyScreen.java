@@ -12,7 +12,6 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.viewport.FitViewport;
-import com.semlimites.SemLimitesGame;
 
 /**
  * Lobby. Só TREINAMENTO está ligado. Os demais botões aparecem como "EM BREVE" e não fazem nada, para não
@@ -23,7 +22,7 @@ public class LobbyScreen extends ScreenAdapter {
     private static final boolean[] AVAILABLE = {false, true, false, false, false, false, false};
     private static final int TRAINING = 1;
 
-    private final SemLimitesGame game;
+    private final Navigator game;
     private final OrthographicCamera cam = new OrthographicCamera();
     private final FitViewport viewport = new FitViewport(1280, 720, cam);
     private final ShapeRenderer shapes = new ShapeRenderer();
@@ -48,7 +47,7 @@ public class LobbyScreen extends ScreenAdapter {
         }
     };
 
-    public LobbyScreen(SemLimitesGame game) {
+    public LobbyScreen(Navigator game) {
         this.game = game;
         for (int i = 0; i < LABELS.length; i++) {
             buttons[i] = new Rectangle(70f, 500f - i * 80f, 380f, 62f);

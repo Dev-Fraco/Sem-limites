@@ -13,8 +13,15 @@ application {
     mainClass = 'com.semlimites.desktop.DesktopLauncher'
 }
 
+sourceSets {
+    main {
+        // assets de execução (personagem) no classpath: Gdx.files.internal os encontra no desktop
+        resources.srcDir '../assets/runtime'
+    }
+}
+
 dependencies {
-    implementation project(':core')
+    implementation project(':game')
     implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
     runtimeOnly "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
 }

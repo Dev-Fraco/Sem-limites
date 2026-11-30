@@ -38,12 +38,14 @@ android {
     sourceSets {
         main {
             jniLibs.srcDirs = ['libs']
+            // personagem e clipes aprovados (ver assets/runtime)
+            assets.srcDirs = ['../assets/runtime']
         }
     }
 }
 
 dependencies {
-    implementation project(':core')
+    implementation project(':game')
     implementation "com.badlogicgames.gdx:gdx-backend-android:$gdxVersion"
     natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-armeabi-v7a"
     natives "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-arm64-v8a"

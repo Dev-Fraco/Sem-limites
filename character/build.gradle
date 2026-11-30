@@ -1,6 +1,7 @@
 // Módulo de personagem: carrega GLB com gdx-gltf 2.3.0. Fica fora do core para não comprometer o núcleo.
 // Resolução: JitPack (CI). Para build local com o jar já compilado, passe -PlocalGltfJar=<caminho do jar>.
 plugins {
+    id 'java-library'
     id 'application'
 }
 
@@ -18,9 +19,9 @@ dependencies {
     implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
     runtimeOnly "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
     if (project.hasProperty('localGltfJar')) {
-        implementation files(project.property('localGltfJar'))
+        api files(project.property("localGltfJar"))
     } else {
-        implementation 'com.github.mgsx-dev.gdx-gltf:gltf:2.3.0'
+        api "com.github.mgsx-dev.gdx-gltf:gltf:2.3.0"
     }
 }
 
