@@ -26,10 +26,11 @@ class AnimationClipsTest {
     }
 
     @Test
-    void lacunasSaoExatamenteAgacharCaminhandoEDeitado() {
+    void lacunasSaoOsEstadosSemOrigemDocumentada() {
         Set<State> gaps = EnumSet.noneOf(State.class);
         for (State s : State.values()) if (AnimationClips.hasGap(s)) gaps.add(s);
-        assertEquals(EnumSet.of(State.CROUCH_WALK, State.PRONE), gaps);
+        assertEquals(EnumSet.of(State.IDLE, State.CROUCH, State.CROUCH_WALK, State.FALL, State.LAND,
+                State.HIT, State.PRONE), gaps);
         assertNull(AnimationClips.clipFor(State.PRONE));
     }
 
@@ -37,6 +38,6 @@ class AnimationClipsTest {
     void nomesDoAraEstaoCorretos() {
         assertEquals("walk", AnimationClips.clipFor(State.WALK));
         assertEquals("run", AnimationClips.clipFor(State.RUN));
-        assertEquals("hit_front", AnimationClips.clipFor(State.HIT));
+        assertEquals("jump", AnimationClips.clipFor(State.JUMP));
     }
 }

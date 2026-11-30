@@ -10,7 +10,7 @@ paredes, câmera que não atravessa paredes, hitboxes por região, bot que nunca
 
 | Área | Situação |
 |---|---|
-| Personagem | **Gerado com Ara 3D Gen** (`assets/characters/sem-limites-operador/`): humano completo, 66 ossos Mixamo, dedos, `WeaponR`, rifle, clipes de rifle e locomoção. **Aprovado para integração técnica; não aprovado para distribuição comercial** até documentar a origem dos clipes de combate. Análise visual em `docs/personagem.md`. |
+| Personagem | **Gerado com Ara 3D Gen** (`assets/characters/sem-limites-operador/v2/`): humano completo, 66 ossos Mixamo, dedos, `WeaponR`, roupas táticas, sem óculos. Versões High, Medium (1024 px, principal para Android) e Low. Clipes só com origem CMU documentada (walk, run, jump, strafe, etc.). Análise visual e trade-offs em `docs/personagem.md`. |
 | Importação | Pronta: `tools/character/glb_inspect.py` (estrutura) e `tools/character/preview/` (análise visual, com Chromium). Testada com GLB sintético e com os GLB do Khronos. |
 | Animações | Clipes do Ara: parado, andar, correr, agachar, pular, reação, e rifle (mirar, tiro, recarga, andar mirando, strafe, correr, sprint). **Lacunas**: deitado em loop, agachar andando desarmado, troca de arma. Ver `docs/animacoes.md`. |
 | Integração libGDX | **Pendente.** O libGDX precisa de `gdx-gltf` (JitPack), que não é acessível nesta sessão. Contrato de dados (ossos, clipes) testado em Java. O bot ainda é a cápsula temporária. |

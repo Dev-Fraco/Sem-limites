@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Contrato entre o rig exportado pelo Ara e o que o jogo usa (lido do rig.json real, sem GL). */
 class CharacterRigContractTest {
-    private static final File RIG = new File("../assets/characters/sem-limites-operador/SemLimites_Operador.rig.json");
+    private static final File RIG = new File("../assets/characters/sem-limites-operador/v2/rig.json");
 
     private static Set<String> bones() {
         JsonValue root = new JsonReader().parse(new FileHandle(RIG));

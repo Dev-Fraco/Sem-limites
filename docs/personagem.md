@@ -1,43 +1,41 @@
 # Personagem: SemLimites_Operador (Ara 3D Gen)
 
-## Decisão
+Versões em `assets/characters/sem-limites-operador/`:
 
-- **Aprovado para integração técnica** (protótipo): humano completo, rig Mixamo com 66 ossos, 40 ossos de dedos, `WeaponR`, pose T, 38 materiais, 23 texturas, rifle na mão.
-- **Não aprovado para distribuição comercial ainda**: a origem dos clipes de combate (rifle, tiro, recarga, morte) não está documentada na licença do exportador. Ver `docs/licencas.md`.
-- Versão de malha candidata a Android: **não gerada ainda** com as texturas reduzidas. O `params.json` regenera a versão `medium` (~60 mil triângulos).
+| Arquivo | Uso | Triângulos | Texturas | Tamanho |
+|---|---|---|---|---|
+| `v2/high_2048.glb` | Referência e edição | 178.226 | 2048 px | 12,7 MB |
+| `v2/medium_1024.glb` | **Versão principal para Android** | 58.286 | 1024 px | 7,2 MB |
+| `v2/low_512.glb` | Aparelhos limitados | 48.874 | 512 px | 6,0 MB |
+| `v1-original/SemLimites_Operador.glb` | Versão anterior, com óculos (preservada) | 178.226 | 2048 px | 13,7 MB |
 
-## Fonte
+Todas as versões têm o mesmo rig: 66 ossos Mixamo, 40 ossos de dedos, `WeaponR`, pose T.
 
-- Ferramenta: `ara3d` 0.22.0 (npm, MIT), usada pela CLI (`npx ara3d export --params ...`). O site `ara3dgen.com` e o repositório `olatunde85/3d-gen` não estavam acessíveis nesta sessão, então a documentação foi lida no README do pacote npm, na saída da CLI e no schema (`ara3d schema character`).
-- Preset base: "The Soldier". Parâmetros de personalização em `SemLimites_Operador.params.json`.
-- Export original, sem alterações: `glb/`, `README.txt`, `LICENSE.txt`, `rig.json`, `params.json`, clipes em `clips/`. O ZIP completo (64 MB) não está no repositório; o `params.json` regenera tudo.
+## Otimização (sem alterar a aparência)
 
-## Análise visual (pré-visualização com Chromium, `tools/character/preview/render.js`)
+1. **Remoção de vértices não usados** (`tools/character/compact_glb.py`): a malha exportada tinha 3,5 milhões de vértices, dos quais só ~97 mil eram referenciados pelos triângulos. A geometria foi verificada triângulo a triângulo (`verify_geometry.py`): **idêntica** nas três versões.
+2. **Texturas reduzidas** (`tools/character/optimize_glb.py`): imagens maiores que o limite foram redimensionadas com LANCZOS, mantendo PNG (normal e máscara) e JPEG (cor).
+3. **Animações fora do GLB**: a versão de base é exportada com `--no-animations`. Os clipes ficam em arquivos próprios, como no exportador.
 
-| Vista | Resultado |
-|---|---|
-| Frontal, T-pose | Humano completo. Colete tático com bolsos, calça de carga, botas de combate, luvas, cinto, cabelo curto, barba por fazer. Rifle na mão direita. |
-| Close da cabeça | Olhos, nariz, lábios e barba. Os óculos escuros escondem os olhos. Rosto ainda genérico, sem detalhe de pele fino. |
-| Clipe `rifle_idle` (low ready) | Carrega e toca. Duas mãos no rifle. Cano para frente e levemente para baixo, mas **não totalmente para baixo** como pedido. |
-| Clipe `rifle_aim` (lateral) | Rifle firmado com as duas mãos, coronha no ombro, cano para frente. Na vista frontal o cano fica escondido. |
+O GLB do exportador com animações embutidas tinha 31 MB; sem elas, o modelo cai para 7 MB.
 
-Pontos a corrigir antes do jogo: óculos (remover para identidade do rosto); postura de transporte com o cano mais baixo; texturas de 2048 px são pesadas para Android.
+## Análise visual (Chromium, `tools/character/preview/render.js`)
 
-## Medidas (inspetor `tools/character/glb_inspect.py`)
+- **Óculos removidos.** Olhos visíveis em todas as versões.
+- **Cabelo, barba e colete tático preservados.** Colete com bolsos e textura, cinto, calça de carga, botas de combate e luvas.
+- **Antes e depois da otimização**: a versão Medium (1024 px) mantém a leitura do colete e do rosto. A Low (512 px) perde nitidez no braço, mas continua boa de longe. Comparação em `scratchpad` (não versionada).
+- **Proporções**: altura do corpo **1,92 m**, sem contar o rifle (o `HeadTop_End` do rig está em 1,9197 m e o ponto mais alto da malha em 1,921 m). Quadril em 1,058 m, cerca de 55% da altura. Proporção humana normal.
+- **Musculatura**: testei musculatura 0,9 e peso 0,6. O corpo ficou mais atlético, mas as bolsas de quadril do colete descolaram do corpo. **Mantive musculatura 0,65 e peso 0,5** por causa do encaixe do equipamento. Registrado como trade-off.
 
-- Altura 1,92 m (com rifle na caixa); 179.922 triângulos na versão `high`; 3,7 milhões de vértices.
-- 66 ossos (o `rig.json` diz 66; o documento de planejamento falava em 65).
-- Skinning: até 4 influências por vértice; 15 ossos sem peso (dedos finais e pontas, sem efeito visual relevante).
-- 40 ossos de dedos; `WeaponR` presente.
-- 23 texturas embutidas (de 64 a 2048 px).
+## Lacunas de aparência
 
-## Lacunas
-
-- Nenhum clipe de **deitado** (loop) e nenhum de **agachado andando desarmado**.
-- Clipes de rifle com origem não documentada (ver licença).
-- Sem troca/saque de arma.
 - Rosto ainda não personalizado com a identidade do SEM LIMITES (usa o preset base).
+- A versão Low não atinge o alvo de 5 a 10 mil triângulos: o próprio exportador gera 48 mil para `detail low`. Para um Low real seria preciso decimação de malha, que ainda não foi feita.
+
+## Licença
+
+Ver `docs/licencas.md` e `docs/licencas-animacoes.md`. Resumo: a base do personagem é CC0 (MakeHuman). Os clipes com origem CMU documentada podem ser usados; os demais 250 clipes **não** entraram no repositório nem no jogo.
 
 ## Integração no libGDX (pendente)
 
-Não foi integrado ao jogo ainda. O libGDX não lê GLB sem biblioteca: a escolha é `gdx-gltf` (JitPack, compatível com libGDX 1.9.11+). O JitPack não é acessível nesta sessão, então a integração não pode ser compilada aqui. O bot da sala de treinamento continua sendo a cápsula temporária. O contrato de dados (ossos, `WeaponR`, clipes existentes) já tem teste Java: `CharacterRigContractTest` e `AnimationClipsTest`.
+Não integrado ao jogo ainda. A escolha é `gdx-gltf` 2.3.0 (tag verificada no GitHub; publicada pelo JitPack como `com.github.mgsx-dev.gdx-gltf:gltf:2.3.0`, depende só de libGDX). A resolução acontece no GitHub Actions, porque o JitPack não é acessível desta sessão.
