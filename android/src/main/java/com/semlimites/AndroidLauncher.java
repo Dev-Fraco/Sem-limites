@@ -14,7 +14,6 @@ public class AndroidLauncher extends AndroidApplication {
         config.useImmersiveMode = true;
         config.useAccelerometer = false;
         config.useCompass = false;
-        config.hideStatusBar = true;
         initialize(new SemLimitesGame(), config);
     }
 }
