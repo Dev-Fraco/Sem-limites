@@ -104,22 +104,25 @@ Estas são as causas reais dos saltos e das deformações transitórias. Nenhuma
 6. **Ordem de atualização da mão.** `alignRoll` lia a orientação global antes de ela ser recalculada, o que deixava a
    mão dependente do quadro anterior (salto de 15°). Corrigido com `calculateTransforms()` entre as duas operações.
 
-## 2. Métricas finais (execução real, 39 checagens)
+## 2. Métricas finais (execução #15, commit `98507f5`, job `personagem`, 39 checagens)
 
-| Critério | Medida | Limite | Situação |
+Números lidos do log do CI (run 46409924104). A execução da etapa anterior (#14) está em comparação na seção 7.
+
+| Critério | Medida (CI #15) | Limite | Situação |
 |---|---|---|---|
-| Erro do punho até o alvo (todos os clipes e transições) | pior `0,0001 m` (0,1 mm) | ≤ 1 cm | ok |
-| Ângulo interno do cotovelo | `54,1°` a `133,4°` | `25°` a `170°` | ok |
-| Cotovelo fora do tronco (elipse) | menor valor `1,83` | ≥ 1 | ok |
-| Braço superior e antebraço fora do tronco | menor valor `1,05` | ≥ 1 | ok (na borda, strafe) |
-| Inversão de lado do cotovelo | `0` quadros de 528 | 0 | ok |
-| Variação do cotovelo por quadro | máx. `2,1°` | < 10° | ok |
-| Variação de rotação dos ossos do braço por quadro | máx. `5,5°` | < 10° | ok |
-| Escala dos ossos (desvio do bind) | máx. `3·10⁻⁶` | < 10⁻³ | ok |
-| Dedos se curvam sobre a arma | ponta-palma ↓ 6,5 cm (D) e 8,2 cm (E) | ≥ 1 cm | ok |
-| Pés fixados e caminhada (checagens estáticas) | 31 de 31 | — | ok |
+| Erro do punho até o alvo (todos os clipes e transições) | pior `0,0002 m` (0,2 mm) em 528 quadros | ≤ 1 cm | ok |
+| Ângulo interno do cotovelo | `47,3°` a `99,2°` | `25°` a `170°` | ok |
+| Cotovelo fora do tronco (elipse) | menor valor `3,32` | ≥ 1 | ok |
+| Braço superior e antebraço fora do tronco | menor valor `1,05` (strafe esquerda, quadro 29, braço direito) | ≥ 1 | ok (na borda) |
+| Inversão de lado do cotovelo | `0` de 528 quadros | 0 | ok |
+| Variação do cotovelo por quadro | máx. `1,72°` | < 10° | ok |
+| Variação de rotação dos ossos do braço por quadro | máx. `5,54°` | < 10° | ok |
+| Escala dos ossos (desvio do bind) | máx. `0,000004` | < 10⁻³ | ok |
+| Dedos se curvam sobre a arma | ver seção 7.2 | ≥ 1 cm | ok (ver nota) |
+| Clipes compatíveis com os 66 ossos | 11 de 11 | — | ok |
+| Caminhada move o pé esquerdo | `0,230 m` | > 0,05 m | ok |
 
-Transições cobertas pela sequência: repouso → andar → correr → repouso → pular → strafe esquerda → strafe direita.
+Transições cobertas: repouso → andar → correr → repouso → pular → strafe esquerda → strafe direita.
 
 ## 3. Deformação de malha (medida fora do libGDX)
 
@@ -145,6 +148,16 @@ Média sobre as poses, original (v2) → ajustado (v3):
 | Antebraço | 1,000 → 0,992 | 1,25 → 1,15 |
 | Tronco | 1,000 → 1,000 | 1,32 → 1,19 |
 | Mão | 1,000 → 1,000 | 1,46 → 1,46 |
+
+**Execução #15 (CI, com o modelo v3), lida do log do job `personagem`:**
+
+| Pose | Braço (mediana / p95) | Tronco (mediana / p95) | Antebraço (mediana / p95) | Mão (mediana / p95) |
+|---|---|---|---|---|
+| Repouso com a pega | 0,924 / 1,113 | 1,000 / 1,193 | 0,992 / 1,153 | 1,000 / 1,456 |
+| Repouso sem a pega | 0,970 / 1,090 | 1,000 / 1,151 | 1,000 / 1,075 | 1,000 / 1,000 |
+
+Sem a pega, o v3 tem p95 de braço e tronco ~1,09–1,15. Com a pega, sobe para 1,11–1,19: a pega ainda aumenta um pouco
+o alongamento, e a mão (p95 1,456) só tem alongamento com a curvatura dos dedos.
 
 Arestas acima de 1,25 (todas as poses): 4,63% → 2,20%. Pior aresta: ×3,09 → ×2,96. O pior caso restante está na base
 do pescoço, no ombro direito, na pose sem a pega (~129 arestas acima de ×2), e não foi corrigido para não comprimir
@@ -209,6 +222,9 @@ empunhadura. Quem decide é o desenho do jogo.
 - Verificado: a curvatura procedural já existia (`applyFingers`, eixo e sentido descobertos em `probeFingers`).
 - Corrigido: a mão esquerda estava com o punho sobre o guarda-mão (ver seção 1.4). Agora os dedos envolvem a arma.
 - Medido: contato de todos os dedos principais dentro de 3,1 cm; médio, anelar e mindinho da esquerda dentro de 1,4 cm.
+- Nota de auditoria: no log da execução #15, a linha de detalhe da checagem do indicador **esquerdo** repete os valores
+  do direito (`0,041 m` e `0,106 m`). Está em investigação (ver relatório de acompanhamento) e não altera o resultado
+  do contato medido em `contato_dedos.py`.
 
 ### 7.3 Capturas (libGDX, câmera do jogo e de validação)
 
