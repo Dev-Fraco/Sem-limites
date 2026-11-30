@@ -28,6 +28,7 @@ import com.badlogic.gdx.utils.Array;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.semlimites.anim.LocomotionMachine;
 import com.semlimites.camera.AimZoom;
+import com.semlimites.anim.GroundMovement;
 import com.semlimites.camera.BodyFacing;
 import com.semlimites.camera.CameraCollision;
 import com.semlimites.camera.ThirdPersonRig;
@@ -108,7 +109,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final CircleMover mover = new CircleMover(0.35f);
     private final CameraCollision cameraCollision = new CameraCollision();
     private final ThirdPersonRig rig = new ThirdPersonRig();
-    private final BodyFacing body = new BodyFacing(0f);
+    /** Movimento no chão com giro (ver GroundMovement): o corpo gira para a direção do movimento e só anda para frente. */
+    private final GroundMovement ground = new GroundMovement(0f);
     private final AimZoom aimZoom = new AimZoom();
     private final Posture posture = new Posture();
     private final PlayerVitals vitals = new PlayerVitals();
@@ -134,6 +136,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final Vector3 before = new Vector3();
     private final Vector3 pivot = new Vector3();
     private final Vector3 camPos = new Vector3();
+    private final Vector3 shoulderOrigin = new Vector3();
     private final Vector3 fwd = new Vector3();
     private final Vector3 camRight = new Vector3();
     private final Vector3 camFwd = new Vector3();
@@ -342,20 +345,19 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         float[] look = input.takeLookDelta();
         rig.rotate(look[0], look[1]);
         nearLoot = LootBox.nearest(loot, playerPos.x, playerPos.z);
-        // corpo: gira com a câmera só com CORRER pressionado. Os vetores do corpo e da câmera valem para o quadro todo.
-        body.update(dt, rig.yawDeg(), held(ButtonId.RUN) && !input.isModal());
-        body.forwardFlat(bodyFwd);
-        body.rightFlat(bodyRight);
         rig.forwardFlat(camFwd);
         rig.rightFlat(camRight);
+        bodyVectors();
         handleTaps();
+        // prioridade entre estados: MIRAR e ATIRAR cancelam CORRER. Mirar anda mais devagar; atirar não corre.
         boolean aiming = held(ButtonId.AIM) && !input.isModal();
-        boolean running = held(ButtonId.RUN) && posture.canRun() && !aiming && !vitals.isHealing() && !input.isModal();
-        if (held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing() && weapon.tryFire()) {
+        boolean firing = held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing();
+        boolean canRun = posture.canRun() && !aiming && !firing && !vitals.isHealing() && !input.isModal();
+        if (firing && weapon.tryFire()) {
             fireShot();
         }
         updateGrenadeHold(dt);
-        moveAndAnimate(dt, running);
+        moveAndAnimate(dt, held(ButtonId.RUN), canRun, aiming);
         aimZoom.update(dt, aiming);
         updateGrenades(dt);
         updateCamera(dt);
@@ -546,32 +548,30 @@ public class CharacterTrainingScreen extends ScreenAdapter {
      * A locomoção (andar, strafe, marcha à ré) é lida em relação ao corpo, então o clipe corresponde ao movimento
      * visível. Agachado e deitado andam mais devagar ({@link Posture#speedFactor()}).
      */
-    private void moveAndAnimate(float dt, boolean running) {
+    private void moveAndAnimate(float dt, boolean runHeld, boolean canRun, boolean aiming) {
         // deitado: o corpo fica no chão e não anda (não há clipe de rastejar; ver docs/integracao/hud-mobile.md)
         boolean prone = posture.stance() == Posture.Stance.PRONE;
         player.setLying(prone);
         float jx = smokeActive ? smokeX : (input.isModal() || prone ? 0f : input.joyX());
         float jy = smokeActive ? smokeY : (input.isModal() || prone ? 0f : input.joyY());
-        float mag = (float) Math.sqrt(jx * jx + jy * jy);
-        // strafe (lateral) anda na velocidade de caminhada: o clipe strafe foi feito nessa velocidade
-        boolean lateralIntent = Math.abs(jx) > Math.abs(jy) * 1.5f;
-        boolean run = running && !lateralIntent;
-        float speed = (run ? RUN_MS : WALK_MS) * Math.min(1f, mag) * posture.speedFactor();
-        vel.set(camRight).scl(jx * speed).mulAdd(camFwd, jy * speed);
+        ground.update(dt, jx, jy, rig.yawDeg(), runHeld, canRun, posture.speedFactor(), aiming);
+        bodyVectors();
         before.set(playerPos);
-        if (mag > 0.01f) {
+        float speed = ground.speedMs();
+        if (speed > 0f) {
+            vel.set(bodyFwd).scl(speed);
             mover.move(playerPos, vel.x * dt, vel.z * dt, colliders);
         }
         playerPos.x = MathUtils.clamp(playerPos.x, -ARENA_HALF_M, ARENA_HALF_M);
         playerPos.z = MathUtils.clamp(playerPos.z, -ARENA_HALF_M, ARENA_HALF_M);
+        // a locomoção recebe o deslocamento real (depois da colisão), na direção da frente do corpo
         float dx = (playerPos.x - before.x) / Math.max(dt, 1e-4f);
         float dz = (playerPos.z - before.z) / Math.max(dt, 1e-4f);
-        float forwardMs = dx * bodyFwd.x + dz * bodyFwd.z;
-        float lateralMs = dx * bodyRight.x + dz * bodyRight.z;
+        float forwardMs = Math.max(0f, dx * bodyFwd.x + dz * bodyFwd.z);
 
         boolean jump = jumpRequested;
         jumpRequested = false;
-        loco.update(dt, forwardMs, lateralMs, run, true, jump);
+        loco.update(dt, forwardMs, ground.running(), true, jump);
         if (loco.state() != lastState) {
             lastState = loco.state();
         }
@@ -581,7 +581,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         } else {
             player.playClip(clip, loco.playbackSpeed(), 0.2f);
         }
-        player.setPlacement(playerPos.x, playerPos.z, body.yawDeg());
+        player.setPlacement(playerPos.x, playerPos.z, ground.bodyYawDeg());
         player.update(dt, loco.state() != LocomotionMachine.State.JUMP);
         if (loco.state() == LocomotionMachine.State.JUMP) {
             float footWorld = player.lowestFootY() + player.rootYValue();
@@ -596,13 +596,22 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private void updateCamera(float dt) {
         pivot.set(playerPos).add(0f, posture.eyeM(), 0f);
         rig.forward(fwd);
-        float dist = cameraCollision.resolve(dt, pivot, fwd, rig.distanceM(), colliders);
-        rig.cameraPosition(pivot, dist, camPos);
+        // câmera sobre o ombro direito: a origem é o pivô deslocado à direita do corpo; a colisão sai dela
+        rig.aimOrigin(pivot, bodyRight, shoulderOrigin);
+        float dist = cameraCollision.resolve(dt, shoulderOrigin, fwd, rig.distanceM(), colliders);
+        rig.cameraPosition(shoulderOrigin, dist, camPos);
         cam.position.set(camPos);
         cam.direction.set(fwd);
         cam.up.set(0f, 1f, 0f);
         cam.fieldOfView = aimZoom.fovDeg();
         cam.update();
+    }
+
+    /** Frente e direita horizontais do corpo (mesma convenção de ThirdPersonRig e BodyFacing). */
+    private void bodyVectors() {
+        float y = MathUtils.degreesToRadians * ground.bodyYawDeg();
+        bodyFwd.set(MathUtils.sin(y), 0f, MathUtils.cos(y));
+        bodyRight.set(-MathUtils.cos(y), 0f, MathUtils.sin(y));
     }
 
     /** Um tiro (cadência e munição já validadas por {@link WeaponState#tryFire()}). */
@@ -757,7 +766,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 : botRig.node("Hips").globalTransform.getTranslation(new Vector3()).mul(botRig.inst.transform);
         return "estado=" + loco.state() + " clipe=" + loco.clipName() + " modo=" + player.mode()
                 + " jogador=(" + f(playerPos.x) + "," + f(playerPos.z) + ") pés_mundo_y=" + f(player.lowestFootY() + player.rootYValue())
-                + " | corpo_yaw=" + f(body.yawDeg()) + " camera_yaw=" + f(rig.yawDeg()) + " camera_pitch=" + f(rig.pitchDeg())
+                + " | corpo_yaw=" + f(ground.bodyYawDeg()) + " camera_yaw=" + f(rig.yawDeg()) + " camera_pitch=" + f(rig.pitchDeg())
                 + " camera_dist=" + f(cameraCollision.currentM()) + " fov=" + f(cam.fieldOfView)
                 + " correr=" + held(ButtonId.RUN) + " mirar=" + held(ButtonId.AIM)
                 + " postura=" + posture.stance() + " joystick=(" + f(input.joyX()) + "," + f(input.joyY()) + ")"
