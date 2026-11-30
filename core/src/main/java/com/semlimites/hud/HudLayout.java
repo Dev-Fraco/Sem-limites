@@ -88,11 +88,17 @@ public final class HudLayout {
         spot(ButtonId.GRENADE, w - m - 264f * u, topY, 48f * u);
         spot(ButtonId.MEDKIT, w - m - 372f * u, topY, 48f * u);
 
-        // coleta: três controles independentes no centro, em linha
-        float pickY = m + 330f * u;
-        spot(ButtonId.PICK_BOX, w / 2f - 112f * u, pickY, 48f * u);
-        spot(ButtonId.PICK_WEAPON, w / 2f, pickY, 48f * u);
-        spot(ButtonId.PICK_AMMO, w / 2f + 112f * u, pickY, 48f * u);
+        // coleta: três controles independentes, em linha, na base entre o correr e a troca rápida. Se a tela é estreita
+        // demais para caber ali, a linha sobe para o meio da tela (fora do trecho do analógico e do tiro).
+        float r = 48f * u, gap = 8f * u;
+        float rowHalf = 112f * u + r;                       // do centro ao lado externo do controle da ponta
+        Spot run = spots.get(ButtonId.RUN), swap = spots.get(ButtonId.SWAP);
+        boolean cabeNaBase = w / 2f - rowHalf >= run.cx + run.r + gap
+                && w / 2f + rowHalf <= swap.cx - swap.r - gap;
+        float pickY = cabeNaBase ? m + 80f * u : m + 330f * u;
+        spot(ButtonId.PICK_BOX, w / 2f - 112f * u, pickY, r);
+        spot(ButtonId.PICK_WEAPON, w / 2f, pickY, r);
+        spot(ButtonId.PICK_AMMO, w / 2f + 112f * u, pickY, r);
 
         back = new Rect(20f * u, h - 72f * u, 170f * u, 52f * u);
     }

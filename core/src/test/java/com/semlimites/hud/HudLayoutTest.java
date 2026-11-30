@@ -110,6 +110,13 @@ class HudLayoutTest {
     }
 
     @Test
+    void trioDeColetaFicaLongeDoCentroDaTelaQuandoCabeNaBase() {
+        // em tela larga a linha de coleta vai para a base: não cobre o personagem nem o ponto de mira
+        HudLayout l = HudLayout.of(1280, 720);
+        assertTrue(l.spot(ButtonId.PICK_WEAPON).cy < 720f * 0.25f, "coleta embaixo, fora do centro");
+    }
+
+    @Test
     void metadeEsquerdaNaoEhAreaDeCamera() {
         HudLayout l = HudLayout.of(1280, 720);
         assertTrue(!l.inLookZone(100f));

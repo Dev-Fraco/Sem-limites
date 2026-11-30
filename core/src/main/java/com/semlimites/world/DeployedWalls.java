@@ -80,8 +80,8 @@ public final class DeployedWalls {
         return true;
     }
 
-    /** Tamanho {x, y, z} da caixa para a frente dada. */
-    static float[] size(float forwardX, float forwardZ) {
+    /** Tamanho {x, y, z} da caixa para a frente dada (o mesmo valor usado no colisor e no desenho). */
+    public static float[] size(float forwardX, float forwardZ) {
         if (extendsAlongX(forwardX, forwardZ)) return new float[]{WIDTH_M, HEIGHT_M, DEPTH_M};
         return new float[]{DEPTH_M, HEIGHT_M, WIDTH_M};
     }
