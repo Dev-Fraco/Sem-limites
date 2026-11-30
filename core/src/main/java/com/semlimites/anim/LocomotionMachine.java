@@ -72,8 +72,10 @@ public final class LocomotionMachine {
             state = State.RUN;
             playbackSpeed = speed / RUN_NOMINAL_MS;
         } else {
+            // andar para trás usa o mesmo clipe walk ao contrário (velocidade negativa: o libGDX toca em loop reverso)
             state = State.WALK;
-            playbackSpeed = speed / WALK_NOMINAL_MS;
+            float magnitude = speed / WALK_NOMINAL_MS;
+            playbackSpeed = forwardMs < 0f ? -magnitude : magnitude;
         }
     }
 

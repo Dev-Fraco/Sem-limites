@@ -23,6 +23,16 @@ class LocomotionMachineTest {
     }
 
     @Test
+    void andarParaTrasUsaOWalkAoContrarioSemTocarParaFrente() {
+        LocomotionMachine m = new LocomotionMachine();
+        m.update(DT, -1.3f, 0f, false, true, false);
+        assertEquals(State.WALK, m.state());
+        assertEquals("walk", m.clipName());
+        assertTrue(m.playbackSpeed() < 0f, "velocidade negativa: o clipe anda ao contrário: " + m.playbackSpeed());
+        assertEquals(-1f, m.playbackSpeed(), 1e-4f);
+    }
+
+    @Test
     void andarComecaEVelocidadeDoClipeAcompanhaOJogador() {
         LocomotionMachine m = new LocomotionMachine();
         m.update(DT, 1.3f, 0f, false, true, false);
