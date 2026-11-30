@@ -14,6 +14,7 @@ import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight;
 import com.badlogic.gdx.graphics.g3d.utils.AnimationController;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.ScreenUtils;
+import com.semlimites.weapons.HoldPose;
 import net.mgsx.gltf.scene3d.scene.Scene;
 import net.mgsx.gltf.scene3d.scene.SceneManager;
 
@@ -40,6 +41,18 @@ public final class CharacterCheckApp extends ApplicationAdapter {
     private int poseIndex = 0;
     private float poseTime = 0f;
     private final StringBuilder log = new StringBuilder();
+
+    // pega de arma: capturas do rig com IK (frente, lado direito e costas)
+    private static final String[] HOLD_SHOTS = {"pega-parado-frente", "pega-parado-lado", "pega-parado-costas",
+            "pega-andando-costas", "pega-correndo-costas", "pega-pulo-lado", "pega-strafe-esquerda", "pega-strafe-direita"};
+    private static final String[] HOLD_CLIPS = {null, null, null, "walk", "run", "jump", "strafe_left", "strafe_right"};
+    private static final float[] HOLD_TIMES = {0.5f, 0.5f, 0.5f, 0.6f, 0.4f, 0.9f, 0.5f, 0.5f};
+    private static final int[] HOLD_CAM = {0, 1, 2, 2, 2, 1, 0, 0};
+    private CharacterRig holdRig;
+    private SceneManager holdSm;
+    private int holdIndex;
+    private float holdTime;
+    private boolean holdStarted;
 
     public CharacterCheckApp(String root, String outDir) {
         this.root = root;
@@ -108,10 +121,57 @@ public final class CharacterCheckApp extends ApplicationAdapter {
                 poseTime = 0f;
                 controller.setAnimation(null, -1);
             }
+        } else if (holdIndex < HOLD_SHOTS.length) {
+            renderHold(dt);
         } else {
-            System.out.println("CHECK CAPTURAS: " + outDir + " (" + poses.length + " poses)");
+            System.out.println("CHECK CAPTURAS: " + outDir + " (" + (poses.length + HOLD_SHOTS.length) + " poses)");
             Gdx.app.exit();
         }
+    }
+
+    /** Capturas da pega de arma (mesmo CharacterRig e IK do jogo), em três câmeras: frente, lado direito e costas. */
+    private void renderHold(float dt) {
+        if (holdRig == null) {
+            holdRig = new CharacterRig(CharacterAssets.get());
+            holdRig.setHold(HoldPose.rifleLowReady());
+            holdSm = new SceneManager(80);
+            holdSm.camera = cam;
+            holdSm.environment.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.45f, 0.45f, 0.5f, 1f));
+            holdSm.environment.add(new DirectionalLight().set(0.9f, 0.88f, 0.8f, -0.4f, -1f, -0.35f));
+            holdSm.addScene(holdRig.scene);
+        }
+        String clip = HOLD_CLIPS[holdIndex];
+        if (!holdStarted) {
+            if (clip == null) holdRig.setRest();
+            else holdRig.playClip(clip, 1f, 0.2f);
+            holdStarted = true;
+            holdTime = 0f;
+        }
+        holdRig.setPlacement(0f, 0f, 0f);
+        holdRig.update(dt, !"jump".equals(clip));
+        setCamera(HOLD_CAM[holdIndex]);
+        Gdx.gl.glClearColor(0.12f, 0.13f, 0.15f, 1f);
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT | GL20.GL_DEPTH_BUFFER_BIT);
+        holdSm.update(dt);
+        holdSm.render();
+        holdTime += dt;
+        if (holdTime >= HOLD_TIMES[holdIndex] && frame > 6) {
+            capture(HOLD_SHOTS[holdIndex]);
+            holdIndex++;
+            holdStarted = false;
+        }
+    }
+
+    /** 0 = frente (câmera em +Z), 1 = lado direito (câmera em -X), 2 = costas (câmera em -Z, a do jogo). */
+    private void setCamera(int view) {
+        switch (view) {
+            case 0: cam.position.set(0f, 1.2f, 3.0f); break;
+            case 1: cam.position.set(-3.0f, 1.2f, 0f); break;
+            default: cam.position.set(0f, 1.2f, -3.0f); break;
+        }
+        cam.lookAt(0f, 1.0f, 0f);
+        cam.up.set(0f, 1f, 0f);
+        cam.update();
     }
 
     private void capture(String name) {

@@ -37,6 +37,7 @@ import com.semlimites.combat.ShotResolver;
 import com.semlimites.combat.SkeletonLayout;
 import com.semlimites.input.VirtualJoystick;
 import com.semlimites.training.TrainingBot;
+import com.semlimites.weapons.HoldPose;
 import com.semlimites.weapons.WeaponSpec;
 import com.semlimites.weapons.WeaponState;
 import com.semlimites.world.CircleMover;
@@ -207,6 +208,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         buildRoom();
         player = new CharacterRig(assets);
         botRig = new CharacterRig(assets);
+        // as duas instâncias seguram o fuzil (é o mesmo modelo, com a arma presa à mão direita)
+        player.setHold(HoldPose.rifleLowReady());
+        botRig.setHold(HoldPose.rifleLowReady());
         sm.addScene(player.scene);
         sm.addScene(botRig.scene);
         botRig.setPlacement(0f, BOT_Z_M, 180f);

@@ -12,6 +12,8 @@ import com.badlogic.gdx.graphics.g3d.model.Animation;
 import com.badlogic.gdx.graphics.g3d.model.NodeAnimation;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Array;
+import com.semlimites.ik.TwoBoneIK;
+import com.semlimites.weapons.HoldPose;
 import net.mgsx.gltf.data.GLTF;
 import net.mgsx.gltf.data.scene.GLTFNode;
 import net.mgsx.gltf.data.scene.GLTFSkin;
@@ -205,6 +207,51 @@ public final class CharacterChecks {
             Vector3 a1 = nodePos(inst, "LeftFoot");
             float moved = a0 != null && a1 != null ? a0.dst(a1) : 0f;
             check("animação walk move o pé esquerdo", moved > 0.05f, String.format("deslocamento=%.3f m", moved));
+        }
+
+        checkHold();
+    }
+
+    /**
+     * Pega de arma (IK): as mãos ficam nos pontos da arma em todos os clipes e nas transições entre eles, e os
+     * cotovelos ficam dentro dos limites. Usa o mesmo {@link CharacterRig} do jogo.
+     */
+    private void checkHold() {
+        try {
+            CharacterRig rig = new CharacterRig(CharacterAssets.get());
+            rig.setHold(HoldPose.rifleLowReady());
+            String[] seq = {null, "walk", "run", "jump", "strafe_left", "strafe_right"};
+            float[] secs = {1.0f, 1.0f, 1.0f, 3.0f, 1.0f, 1.0f};
+            float worstHand = 0f, minElbow = 180f, maxElbow = 0f;
+            int samples = 0;
+            for (int i = 0; i < seq.length; i++) {
+                if (seq[i] == null) rig.setRest();
+                else rig.playClip(seq[i], 1f, 0.2f);   // a transição do clipe anterior acontece aqui
+                int steps = Math.round(secs[i] * 60f);
+                float worstHere = 0f, elbowHere = 0f;
+                for (int s = 0; s < steps; s++) {
+                    rig.update(1f / 60f, !"jump".equals(seq[i]));
+                    CharacterRig.HoldReport r = rig.holdReport();
+                    worstHere = Math.max(worstHere, Math.max(r.rightErrM, r.leftErrM));
+                    worstHand = Math.max(worstHand, Math.max(r.rightErrM, r.leftErrM));
+                    minElbow = Math.min(minElbow, Math.min(r.rightElbowDeg, r.leftElbowDeg));
+                    maxElbow = Math.max(maxElbow, Math.max(r.rightElbowDeg, r.leftElbowDeg));
+                    elbowHere = Math.max(elbowHere, Math.max(r.rightElbowDeg, r.leftElbowDeg));
+                    samples++;
+                }
+                CharacterRig.HoldReport last = rig.holdReport();
+                System.out.println(String.format("HOLD clipe=%s erro_max_punho=%.4f m cotovelo_max=%.1f graus "
+                                + "ombro_direito: alvo=%.3f m alcançado=%.3f m (limite %.3f)",
+                        seq[i] == null ? "repouso" : seq[i], worstHere, elbowHere,
+                        last.rightWantM, last.rightGotM, 0.2789f + 0.2852f));
+            }
+            check("pega: mãos nos pontos da arma em todos os clipes e transições", worstHand < 0.01f,
+                    String.format("pior erro=%.4f m em %d quadros", worstHand, samples));
+            check("pega: cotovelos dentro dos limites",
+                    minElbow >= TwoBoneIK.MIN_ELBOW_DEG - 0.5f && maxElbow <= TwoBoneIK.MAX_ELBOW_DEG + 0.5f,
+                    String.format("cotovelos entre %.1f e %.1f graus", minElbow, maxElbow));
+        } catch (Throwable t) {
+            check("pega: IK sem exceção", false, t.toString());
         }
     }
 

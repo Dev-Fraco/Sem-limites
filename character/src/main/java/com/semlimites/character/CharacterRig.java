@@ -4,9 +4,12 @@ import com.badlogic.gdx.graphics.g3d.ModelInstance;
 import com.badlogic.gdx.graphics.g3d.model.Animation;
 import com.badlogic.gdx.graphics.g3d.model.Node;
 import com.badlogic.gdx.graphics.g3d.utils.AnimationController;
+import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Quaternion;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.Array;
+import com.semlimites.ik.TwoBoneIK;
+import com.semlimites.weapons.HoldPose;
 import net.mgsx.gltf.scene3d.scene.Scene;
 
 import java.util.Map;
@@ -50,6 +53,20 @@ public final class CharacterRig {
 
     private float x, z, yaw;           // posição no chão e rotação (graus, em torno de Y)
     private float rootY;
+
+    /** Pega de arma ativa: braços e mãos seguem a arma por IK a cada quadro. Null = sem IK. */
+    private HoldPose hold;
+
+    /** Diagnóstico do último quadro com IK: erro do punho até o alvo (m) e ângulo interno do cotovelo (graus). */
+    public static final class HoldReport {
+        public float rightErrM, leftErrM, rightElbowDeg, leftElbowDeg;
+        /** Distância ombro→alvo pedido e ombro→punho resultante (m): alvo fora de alcance aparece aqui. */
+        public float rightWantM, rightGotM, leftWantM, leftGotM;
+    }
+    private final HoldReport report = new HoldReport();
+    /** Polos do cotovelo (direção para onde ele dobra): para fora e para trás, com a pose de repouso. */
+    private static final Vector3 RIGHT_POLE = new Vector3(-0.3f, -1f, -0.5f);
+    private static final Vector3 LEFT_POLE = new Vector3(0.3f, -1f, -0.5f);
 
     /** Cria a instância a partir do cache. Não carrega nada do disco. */
     public CharacterRig(CharacterAssets assets) {
@@ -188,8 +205,143 @@ public final class CharacterRig {
         }
         writeNodes(tmpT, tmpR, tmpS);
         inst.calculateTransforms();
+        // IK depois da animação e antes de fixar os pés: os braços seguem a arma, o resto segue o clipe
+        if (hold != null) applyHold();
         if (planted) rootY = -lowestFootY();
         applyRoot();
+    }
+
+    /**
+     * Define a pega de arma (null remove o IK e os braços voltam ao clipe ou ao repouso).
+     * Confere os ossos exigidos pela pega: falha cedo se o rig não tiver algum.
+     */
+    public void setHold(HoldPose pose) {
+        if (pose != null) {
+            for (String b : new String[]{pose.anchorBone, pose.socketBone,
+                    "RightArm", "RightForeArm", "RightHand", "LeftArm", "LeftForeArm", "LeftHand"}) {
+                if (inst.getNode(b) == null) throw new IllegalArgumentException("osso ausente no rig: " + b);
+            }
+        }
+        this.hold = pose;
+    }
+
+    public HoldPose hold() { return hold; }
+
+    /**
+     * IK da pega: a empunhadura direita vem da arma (o punho segura a empunhadura), a dianteira fica na mão
+     * esquerda, e cada braço é resolvido em dois ossos com cotovelo dentro dos limites.
+     */
+    private void applyHold() {
+        Node anchor = inst.getNode(hold.anchorBone);
+        Node socket = inst.getNode(hold.socketBone);
+        Vector3 grip = anchor.globalTransform.getTranslation(new Vector3()).add(hold.gripOffset);
+        Matrix4 weapon = hold.weaponFrame(grip, new Matrix4());          // arma no modelo
+        // mão direita: a arma está presa ao socket, então a mão = arma * inversa(socket na mão)
+        Matrix4 rightHand = new Matrix4(weapon).mul(new Matrix4(socket.localTransform).inv());
+        solveArm("Right", rightHand.getTranslation(new Vector3()), RIGHT_POLE,
+                rightHand.getRotation(new Quaternion()), null);
+        // mão esquerda: segura a empunhadura dianteira, com os dedos ao longo do cano
+        Vector3 foreGrip = hold.foreGripLocal(new Vector3()).mul(weapon);
+        Vector3 barrel = new Vector3(hold.barrelLocal).rot(weapon).nor();
+        solveArm("Left", foreGrip, LEFT_POLE, null, barrel);
+        inst.calculateTransforms();
+    }
+
+    /**
+     * Resolve um braço (ombro, cotovelo, punho) até o punho chegar a {@code target}, ou o mais perto possível.
+     * Se {@code handRot} não for nulo, a mão recebe essa orientação; senão, o eixo da mão (dedos) aponta para
+     * {@code fingerDir}.
+     */
+    private void solveArm(String side, Vector3 target, Vector3 pole, Quaternion handRot, Vector3 fingerDir) {
+        Node upper = inst.getNode(side + "Arm");
+        Node fore = inst.getNode(side + "ForeArm");
+        Node hand = inst.getNode(side + "Hand");
+
+        Vector3 shoulder = upper.globalTransform.getTranslation(new Vector3());
+        float l1 = fore.globalTransform.getTranslation(new Vector3()).dst(shoulder);
+        float l2 = hand.globalTransform.getTranslation(new Vector3()).dst(fore.globalTransform.getTranslation(new Vector3()));
+        Vector3 elbow = new Vector3(), reach = new Vector3();
+        TwoBoneIK.solve(shoulder, target, l1, l2, pole, elbow, reach);
+
+        // 1) braço: gira o osso do braço para o cotovelo ir até 'elbow'
+        Vector3 elbow0 = fore.globalTransform.getTranslation(new Vector3());
+        Quaternion dU = rotationBetween(
+                new Vector3(elbow0).sub(shoulder).nor(), new Vector3(elbow).sub(shoulder).nor());
+        setGlobalRotation(upper, new Quaternion(dU).mul(upper.globalTransform.getRotation(new Quaternion())));
+        inst.calculateTransforms();
+
+        // 2) antebraço: gira para o punho ir até 'reach' (o cotovelo já está em 'elbow')
+        Vector3 e1 = fore.globalTransform.getTranslation(new Vector3());
+        Vector3 h1 = hand.globalTransform.getTranslation(new Vector3());
+        Quaternion dF = rotationBetween(
+                new Vector3(h1).sub(e1).nor(), new Vector3(reach).sub(e1).nor());
+        setGlobalRotation(fore, new Quaternion(dF).mul(fore.globalTransform.getRotation(new Quaternion())));
+        inst.calculateTransforms();
+
+        // 3) mão
+        if (handRot != null) {
+            setGlobalRotation(hand, handRot);
+        } else if (fingerDir != null) {
+            Vector3 fingersNow = new Vector3(0f, 1f, 0f).rot(hand.globalTransform).nor();
+            Quaternion dH = rotationBetween(fingersNow, fingerDir);
+            setGlobalRotation(hand, new Quaternion(dH).mul(hand.globalTransform.getRotation(new Quaternion())));
+        }
+        inst.calculateTransforms();
+
+        // diagnóstico: erro do punho e ângulo do cotovelo, medidos no resultado final
+        Vector3 handNow = hand.globalTransform.getTranslation(new Vector3());
+        Vector3 elbowNow = fore.globalTransform.getTranslation(new Vector3());
+        float err = handNow.dst(target);
+        float ang = (float) Math.toDegrees(Math.acos(clampUnit(
+                new Vector3(shoulder).sub(elbowNow).nor().dot(new Vector3(handNow).sub(elbowNow).nor()))));
+        float want = shoulder.dst(target), got = shoulder.dst(handNow);
+        if (side.equals("Right")) {
+            report.rightErrM = err;
+            report.rightElbowDeg = ang;
+            report.rightWantM = want;
+            report.rightGotM = got;
+        } else {
+            report.leftErrM = err;
+            report.leftElbowDeg = ang;
+            report.leftWantM = want;
+            report.leftGotM = got;
+        }
+    }
+
+    private static float clampUnit(float v) {
+        return Math.max(-1f, Math.min(1f, v));
+    }
+
+    /** Última medida do IK (valores válidos depois de um quadro com pega). */
+    public HoldReport holdReport() { return report; }
+
+    /**
+     * Rotação mínima que leva {@code from} a {@code to} (ambos unitários). Trata o caso em que são quase opostos:
+     * o produto vetorial vira zero e {@code setFromCross} devolveria identidade (osso sem girar). Nesse caso gira
+     * 180° em torno de um eixo perpendicular a {@code from}.
+     */
+    static Quaternion rotationBetween(Vector3 from, Vector3 to) {
+        if (from.dot(to) < -0.9999f) {
+            Vector3 axis = new Vector3(1f, 0f, 0f).crs(from);
+            if (axis.len2() < 1e-6f) axis.set(0f, 1f, 0f).crs(from);
+            return new Quaternion(axis.nor(), 180f);
+        }
+        return new Quaternion().setFromCross(from, to);
+    }
+
+    /**
+     * Ajusta a rotação local do osso para que a rotação global seja {@code qGlobal}.
+     *
+     * Atenção: o libGDX não recalcula a matriz local de um osso animado (o AnimationController marca o nó como
+     * animado) a partir de translation/rotation/scale. Por isso a matriz local em cache também é atualizada aqui;
+     * sem isso, a rotação do IK seria ignorada nos clipes.
+     */
+    private static void setGlobalRotation(Node node, Quaternion qGlobal) {
+        Node parent = node.getParent();
+        Quaternion parentRot = parent == null ? new Quaternion()
+                : parent.globalTransform.getRotation(new Quaternion());
+        node.rotation.set(new Quaternion(parentRot).conjugate().mul(qGlobal)).nor();
+        node.localTransform.set(node.translation, node.rotation, node.scale);
     }
 
     private void copyNodesTo(Vector3[] t, Quaternion[] r, Vector3[] s) {

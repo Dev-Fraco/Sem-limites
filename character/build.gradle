@@ -25,6 +25,13 @@ dependencies {
     }
 }
 
+sourceSets {
+    main {
+        // assets de execução (personagem e clipes) no classpath: Gdx.files.internal os encontra, como no desktop
+        resources.srcDir '../assets/runtime'
+    }
+}
+
 application {
     mainClass = 'com.semlimites.character.CharacterCheckApp'
 }
