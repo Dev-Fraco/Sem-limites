@@ -1,0 +1,8 @@
+SEM LIMITES – BATTLE ROYALE | HUD PNGs
+
+16 controles individuais em PNG RGBA, 512 x 512 px.
+O exterior de cada botão é transparente; a face escura tem transparência parcial para deixar o cenário aparecer por trás.
+
+Incluídos: joystick, correr, pular, agachar, deitar, atirar, mirar, recarregar, troca rápida, parede de proteção, granada, kit médico, mochila, pegar caixa, pegar arma e pegar munição.
+
+Excluídos conforme solicitado: botão TROCAR ARMA e botão MAPA.
