@@ -122,4 +122,71 @@ class ThirdPersonRigTest {
         assertTrue(cam.y > yBefore, "a câmera sobe: " + yBefore + " -> " + cam.y);
         assertTrue(rig.forward(new Vector3()).y < 0f, "e olha para baixo, para o personagem");
     }
+
+    @Test
+    void limitesVerticaisPermitemOlharMuitoParaCimaEParaBaixo() {
+        ThirdPersonRig rig = new ThirdPersonRig();
+        rig.rotate(0f, 1000f);
+        assertEquals(ThirdPersonRig.MAX_PITCH_DEG, rig.pitchDeg(), 1e-4f);
+        assertTrue(ThirdPersonRig.MAX_PITCH_DEG >= 75f, "olha bem para baixo (pés e terreno)");
+        rig.rotate(0f, -1000f);
+        assertEquals(ThirdPersonRig.MIN_PITCH_DEG, rig.pitchDeg(), 1e-4f);
+        assertTrue(ThirdPersonRig.MIN_PITCH_DEG <= -25f, "olha bastante para cima (horizonte e céu)");
+    }
+
+    @Test
+    void cameraNuncaFicaAbaixoDoChaoEmNenhumPitch() {
+        Vector3 pivot = new Vector3(0f, 1.5f, 0f);
+        for (float p = ThirdPersonRig.MIN_PITCH_DEG; p <= ThirdPersonRig.MAX_PITCH_DEG; p += 2f) {
+            ThirdPersonRig rig = new ThirdPersonRig();
+            rig.rotate(0f, p);
+            rig.zoom(100f);                               // distância máxima
+            float y = rig.cameraPosition(pivot, new Vector3()).y;
+            assertTrue(y >= ThirdPersonRig.FLOOR_CLEARANCE_M - 1e-3f, "pitch " + p + ": câmera em y=" + y);
+        }
+    }
+
+    @Test
+    void olharParaCimaAproximaACameraSemPassarDoPivo() {
+        ThirdPersonRig rig = new ThirdPersonRig();
+        rig.rotate(0f, -30f);
+        Vector3 pivot = new Vector3(0f, 1.5f, 0f);
+        Vector3 cam = rig.cameraPosition(pivot, new Vector3());
+        assertTrue(cam.dst(pivot) < rig.distanceM(), "a distância foi reduzida pelo chão");
+        assertTrue(new Vector3(pivot).sub(cam).dot(rig.forward(new Vector3())) > 0f, "continua olhando para o pivô");
+    }
+
+    @Test
+    void varredura360EmYawNaoInverteOsEixos() {
+        ThirdPersonRig rig = new ThirdPersonRig();
+        Vector3 pivot = new Vector3(0f, 1.5f, 0f);
+        for (int i = 0; i < 36; i++) {
+            Vector3 right = rig.rightFlat(new Vector3());
+            Vector3 f = rig.forwardFlat(new Vector3());
+            assertEquals(0f, f.dot(right), 1e-4f);
+            assertEquals(0f, f.crs(0f, 1f, 0f).dst(right), 1e-4f, "direita = frente × cima em todo yaw");
+            rig.rotate(10f, 0f);
+        }
+        assertEquals(0f, rig.yawDeg(), 1e-3f, "volta ao início depois de 360°");
+    }
+
+    @Test
+    void ombroDireitoDeslocaAOrigemParaADireitaDoCorpo() {
+        ThirdPersonRig rig = new ThirdPersonRig();
+        Vector3 pivot = new Vector3(2f, 1.5f, -3f);
+        Vector3 right = new Vector3(-1f, 0f, 0f);       // corpo olhando para +Z: direita = -X
+        Vector3 origem = rig.aimOrigin(pivot, right, new Vector3());
+        assertEquals(rig.shoulderOffsetM(), origem.dst(pivot), 1e-5f);
+        assertTrue(origem.x < pivot.x, "deslocado para a direita (-X) do corpo");
+        assertEquals(pivot.y, origem.y, 1e-6f);
+    }
+
+    @Test
+    void deslocamentoDoOmbroTemLimite() {
+        ThirdPersonRig rig = new ThirdPersonRig();
+        rig.setShoulderOffsetM(5f);
+        assertEquals(ThirdPersonRig.SHOULDER_OFFSET_MAX_M, rig.shoulderOffsetM(), 1e-6f);
+        rig.setShoulderOffsetM(-1f);
+        assertEquals(0f, rig.shoulderOffsetM(), 1e-6f);
+    }
 }
