@@ -13,14 +13,10 @@ public final class LocomotionMachine {
 
     /** Velocidade (m/s) abaixo da qual o personagem está parado. */
     public static final float MOVE_MIN_MS = 0.2f;
-    /** Velocidade (m/s) a partir da qual vale correr. */
-    public static final float RUN_MIN_MS = 3.2f;
     /** Velocidade nominal do clipe walk (m/s), estimada do ciclo de passada. */
     public static final float WALK_NOMINAL_MS = 1.3f;
     /** Velocidade nominal do clipe run (m/s). */
     public static final float RUN_NOMINAL_MS = 4.2f;
-    /** Velocidade nominal do strafe (m/s). */
-    public static final float STRAFE_NOMINAL_MS = 1.3f;
     /** Duração do clipe jump (s), incluindo impulso, ar e aterrissagem. */
     public static final float JUMP_TIME_S = 2.8f;
 
@@ -33,15 +29,15 @@ public final class LocomotionMachine {
     public float jumpProgress() { return state == State.JUMP ? jumpT / JUMP_TIME_S : 0f; }
 
     /**
-     * Um quadro.
+     * Um quadro. Só recebe movimento para a frente do corpo (o movimento lateral e para trás é resolvido pelo giro do
+     * personagem, em {@link GroundMovement}). Não seleciona STRAFE_LEFT, STRAFE_RIGHT nem marcha à ré.
      *
-     * @param forwardMs  velocidade para a frente do personagem (m/s); negativa = para trás
-     * @param lateralMs  velocidade para a direita do personagem (m/s); negativa = para a esquerda
-     * @param running    o jogador pediu corrida (analógico no máximo)
-     * @param grounded   pés no chão
+     * @param forwardMs   velocidade para a frente do corpo (m/s), sempre ≥ 0
+     * @param running     a corrida está ativa neste quadro (decidida fora, pelo botão e pelas condições reais)
+     * @param grounded    pés no chão
      * @param jumpPressed pulo pedido neste quadro (borda, não segurado)
      */
-    public void update(float dt, float forwardMs, float lateralMs, boolean running, boolean grounded, boolean jumpPressed) {
+    public void update(float dt, float forwardMs, boolean running, boolean grounded, boolean jumpPressed) {
         if (state == State.JUMP) {
             jumpT += dt;
             if (jumpT >= JUMP_TIME_S) {
@@ -58,24 +54,18 @@ public final class LocomotionMachine {
             playbackSpeed = 1f;
             return;
         }
-        float speed = (float) Math.sqrt(forwardMs * forwardMs + lateralMs * lateralMs);
+        float speed = Math.max(0f, forwardMs);
         if (speed < MOVE_MIN_MS) {
             state = State.IDLE_REST;
             playbackSpeed = 1f;
             return;
         }
-        boolean lateralDominates = Math.abs(lateralMs) > Math.abs(forwardMs) * 1.5f;
-        if (lateralDominates) {
-            state = lateralMs < 0f ? State.STRAFE_LEFT : State.STRAFE_RIGHT;
-            playbackSpeed = Math.abs(lateralMs) / STRAFE_NOMINAL_MS;
-        } else if (running && speed >= RUN_MIN_MS && forwardMs > 0f) {
+        if (running) {
             state = State.RUN;
             playbackSpeed = speed / RUN_NOMINAL_MS;
         } else {
-            // andar para trás usa o mesmo clipe walk ao contrário (velocidade negativa: o libGDX toca em loop reverso)
             state = State.WALK;
-            float magnitude = speed / WALK_NOMINAL_MS;
-            playbackSpeed = forwardMs < 0f ? -magnitude : magnitude;
+            playbackSpeed = speed / WALK_NOMINAL_MS;
         }
     }
 

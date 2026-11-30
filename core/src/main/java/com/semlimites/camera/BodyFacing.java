@@ -38,6 +38,16 @@ public final class BodyFacing {
         yawDeg = ThirdPersonRig.wrap(yawDeg + MathUtils.clamp(step, -limit, limit));
     }
 
+    /**
+     * Gira o corpo até {@code targetDeg} pelo menor caminho, com velocidade angular constante de {@code rateDps}
+     * graus por segundo. Não depende de nenhum botão: quem chama decide quando o corpo deve virar.
+     */
+    public void turnToward(float dt, float targetDeg, float rateDps) {
+        float delta = shortestDeltaDeg(yawDeg, targetDeg);
+        float limit = Math.max(rateDps, 0f) * Math.max(dt, 0f);
+        yawDeg = ThirdPersonRig.wrap(yawDeg + MathUtils.clamp(delta, -limit, limit));
+    }
+
     /** Horizontal para a frente do corpo. */
     public Vector3 forwardFlat(Vector3 out) {
         float y = MathUtils.degreesToRadians * yawDeg;

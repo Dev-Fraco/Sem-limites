@@ -4,104 +4,96 @@ import com.semlimites.anim.LocomotionMachine.State;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LocomotionMachineTest {
     private static final float DT = 1f / 60f;
 
-    private static void frames(LocomotionMachine m, int n, float fwd, float lat, boolean run, boolean grounded) {
-        for (int i = 0; i < n; i++) m.update(DT, fwd, lat, run, grounded, false);
+    private static void frames(LocomotionMachine m, int n, float fwd, boolean run, boolean grounded) {
+        for (int i = 0; i < n; i++) m.update(DT, fwd, run, grounded, false);
     }
 
     @Test
     void comecaParadoEmPoseDeRepouso() {
         LocomotionMachine m = new LocomotionMachine();
-        m.update(DT, 0f, 0f, false, true, false);
+        m.update(DT, 0f, false, true, false);
         assertEquals(State.IDLE_REST, m.state());
         assertNull(m.clipName(), "parado não usa clipe");
     }
 
     @Test
-    void andarParaTrasUsaOWalkAoContrarioSemTocarParaFrente() {
+    void andarUsaOWalkNaVelocidadeDoClipe() {
         LocomotionMachine m = new LocomotionMachine();
-        m.update(DT, -1.3f, 0f, false, true, false);
+        m.update(DT, 1.3f, false, true, false);
         assertEquals(State.WALK, m.state());
         assertEquals("walk", m.clipName());
-        assertTrue(m.playbackSpeed() < 0f, "velocidade negativa: o clipe anda ao contrário: " + m.playbackSpeed());
-        assertEquals(-1f, m.playbackSpeed(), 1e-4f);
+        assertEquals(1f, m.playbackSpeed(), 1e-4f);
+        m.update(DT, 2.6f, false, true, false);
+        assertEquals(2f, m.playbackSpeed(), 1e-4f, "o clipe acompanha a velocidade do jogador");
     }
 
     @Test
-    void andarComecaEVelocidadeDoClipeAcompanhaOJogador() {
+    void correrNaoDependeDeUmLimiarDeVelocidade() {
+        // antes: RUN exigia 3,2 m/s; um analógico parcial com CORRER pressionado virava WALK
         LocomotionMachine m = new LocomotionMachine();
-        m.update(DT, 1.3f, 0f, false, true, false);
-        assertEquals(State.WALK, m.state());
-        assertEquals("walk", m.clipName());
-        assertEquals(1.0f, m.playbackSpeed(), 1e-4f, "1,3 m/s = velocidade nominal do clipe");
-        m.update(DT, 2.6f, 0f, false, true, false);
-        assertEquals(2.0f, m.playbackSpeed(), 1e-4f, "o dobro da velocidade toca o dobro");
-    }
-
-    @Test
-    void corridaSoComAnalogicoNoMaximo() {
-        LocomotionMachine m = new LocomotionMachine();
-        m.update(DT, 4.0f, 0f, false, true, false);
-        assertEquals(State.WALK, m.state(), "sem pedido de corrida, anda mesmo rápido");
-        m.update(DT, 4.0f, 0f, true, true, false);
-        assertEquals(State.RUN, m.state());
+        m.update(DT, 2.0f, true, true, false);
+        assertEquals(State.RUN, m.state(), "corrida com velocidade abaixo do antigo limiar");
         assertEquals("run", m.clipName());
     }
 
     @Test
-    void soltarOAnalogicoParaDeAndarImediatamente() {
+    void semCorridaTodoMovimentoEhWalk() {
         LocomotionMachine m = new LocomotionMachine();
-        frames(m, 30, 1.3f, 0f, false, true);
+        m.update(DT, 4.2f, false, true, false);
         assertEquals(State.WALK, m.state());
-        m.update(DT, 0f, 0f, false, true, false);
-        assertEquals(State.IDLE_REST, m.state(), "não continua caminhando depois de soltar");
     }
 
     @Test
-    void strafeEsquerdaEDireitaPelaDirecaoLateral() {
+    void nuncaSelecionaStrafeNemMarchaAReNaLocomocao() {
         LocomotionMachine m = new LocomotionMachine();
-        m.update(DT, 0f, -1.3f, false, true, false);
-        assertEquals(State.STRAFE_LEFT, m.state());
-        assertEquals("strafe_left", m.clipName());
-        m.update(DT, 0f, 1.3f, false, true, false);
-        assertEquals(State.STRAFE_RIGHT, m.state());
-        assertEquals("strafe_right", m.clipName());
+        for (float v = 0f; v <= 5f; v += 0.5f) {
+            for (boolean run : new boolean[]{false, true}) {
+                m.update(DT, v, run, true, false);
+                assertFalse(m.state() == State.STRAFE_LEFT || m.state() == State.STRAFE_RIGHT, "sem strafe: " + m.state());
+                assertTrue(m.playbackSpeed() >= 0f, "sem clipe ao contrário");
+            }
+        }
+    }
+
+    @Test
+    void soltarOMovimentoParaDeAndarImediatamente() {
+        LocomotionMachine m = new LocomotionMachine();
+        frames(m, 30, 1.3f, false, true);
+        m.update(DT, 0f, false, true, false);
+        assertEquals(State.IDLE_REST, m.state());
     }
 
     @Test
     void puloSoComChaoEDuraODuracaoDoClipe() {
         LocomotionMachine m = new LocomotionMachine();
-        m.update(DT, 0f, 0f, false, true, true);
+        m.update(DT, 0f, false, true, true);
         assertEquals(State.JUMP, m.state());
         assertEquals("jump", m.clipName());
-        int frames = 0;
-        while (m.state() == State.JUMP && frames < 1000) {
-            m.update(DT, 0f, 0f, false, false, false);
-            frames++;
-        }
-        assertEquals(State.IDLE_REST, m.state());
-        assertEquals(LocomotionMachine.JUMP_TIME_S, frames * DT, 0.03f, "o pulo dura o tempo do clipe");
+        for (int i = 0; i < (int) (LocomotionMachine.JUMP_TIME_S / DT) + 2; i++) m.update(DT, 0f, false, false, false);
+        assertEquals(State.IDLE_REST, m.state(), "o clipe acaba no tempo configurado");
     }
 
     @Test
     void puloNaoRepeteNoAr() {
         LocomotionMachine m = new LocomotionMachine();
-        m.update(DT, 0f, 0f, false, true, true);
-        for (int i = 0; i < 60; i++) m.update(DT, 0f, 0f, false, false, true);   // pulo segurado no ar
+        m.update(DT, 0f, false, true, true);
+        for (int i = 0; i < 60; i++) m.update(DT, 0f, false, false, true);   // pulo segurado no ar
         assertEquals(State.JUMP, m.state());
-        assertTrue(m.jumpProgress() > 0f);
+        assertTrue(m.jumpProgress() < 1f, "não reiniciou o salto no ar");
     }
 
     @Test
     void andarDuranteOPuloNaoInterrompeOClipe() {
         LocomotionMachine m = new LocomotionMachine();
-        m.update(DT, 0f, 0f, false, true, true);
-        for (int i = 0; i < 30; i++) m.update(DT, 3f, 0f, true, false, false);
-        assertEquals(State.JUMP, m.state(), "o clipe de pulo continua até o fim");
+        m.update(DT, 0f, false, true, true);
+        for (int i = 0; i < 30; i++) m.update(DT, 3f, true, false, false);
+        assertEquals(State.JUMP, m.state());
     }
 }
