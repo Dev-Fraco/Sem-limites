@@ -54,6 +54,14 @@ android {
     }
 }
 
+// O backend desktop (LWJGL3) chega pelo :character só como dependência de runtime. No Android ele não é
+// usado e seus metadados conflitam no APK (META-INF/INDEX.LIST, de 48 jars). Nenhum código do :core,
+// :game ou :android importa LWJGL, então a compilação não muda.
+configurations.all {
+    exclude group: 'org.lwjgl'
+    exclude group: 'com.badlogicgames.gdx', module: 'gdx-backend-lwjgl3'
+}
+
 dependencies {
     implementation project(':game')
     implementation "com.badlogicgames.gdx:gdx-backend-android:$gdxVersion"
