@@ -1,0 +1,34 @@
+// Módulo de personagem: carrega GLB com gdx-gltf 2.3.0. Fica fora do core para não comprometer o núcleo.
+// Resolução: JitPack (CI). Para build local com o jar já compilado, passe -PlocalGltfJar=<caminho do jar>.
+plugins {
+    id 'application'
+}
+
+repositories {
+    maven { url 'https://jitpack.io' }
+    maven { url 'https://repo1.maven.org/maven2' }
+}
+
+sourceCompatibility = JavaVersion.VERSION_17
+targetCompatibility = JavaVersion.VERSION_17
+
+dependencies {
+    implementation project(':core')
+    implementation "com.badlogicgames.gdx:gdx:$gdxVersion"
+    implementation "com.badlogicgames.gdx:gdx-backend-lwjgl3:$gdxVersion"
+    runtimeOnly "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-desktop"
+    if (project.hasProperty('localGltfJar')) {
+        implementation files(project.property('localGltfJar'))
+    } else {
+        implementation 'com.github.mgsx-dev.gdx-gltf:gltf:2.3.0'
+    }
+}
+
+application {
+    mainClass = 'com.semlimites.character.CharacterCheckApp'
+}
+
+run {
+    systemProperty 'semlimites.root', rootProject.projectDir.absolutePath
+    workingDir = rootProject.projectDir
+}

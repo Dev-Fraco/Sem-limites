@@ -15,4 +15,5 @@ rootProject.name = 'sem-limites'
 
 include ':core'
 include ':android'
+include ':character'
 include ':desktop'
