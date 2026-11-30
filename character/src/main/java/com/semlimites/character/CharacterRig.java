@@ -30,6 +30,9 @@ public final class CharacterRig {
 
     public static final float BLEND_S = 0.22f;
     /** Ossos que definem o contato com o chão. */
+    /** Folga entre o osso mais à frente e o chão quando deitado (m): cobre a espessura do peito. */
+    static final float LYING_CLEARANCE_M = 0.12f;
+    private final Vector3 tmpZ = new Vector3();
     static final String[] FOOT_BONES = {"LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase", "LeftToe_End", "RightToe_End"};
 
     private final CharacterAssets assets;
@@ -53,6 +56,8 @@ public final class CharacterRig {
 
     private float x, z, yaw;           // posição no chão e rotação (graus, em torno de Y)
     private float rootY;
+    /** Deitado (de bruços): a raiz gira 90° em X e a altura é ajustada para o corpo encostar no chão. */
+    private boolean lying;
 
     /** Pega de arma ativa: braços e mãos seguem a arma por IK a cada quadro. Null = sem IK. */
     private HoldPose hold;
@@ -225,7 +230,8 @@ public final class CharacterRig {
         inst.calculateTransforms();
         // IK depois da animação e antes de fixar os pés: os braços seguem a arma, o resto segue o clipe
         if (hold != null) applyHold();
-        if (planted) rootY = -lowestFootY();
+        if (lying) rootY = frontmostZ() + LYING_CLEARANCE_M;
+        else if (planted) rootY = -lowestFootY();
         applyRoot();
     }
 
@@ -603,6 +609,26 @@ public final class CharacterRig {
 
     private void applyRoot() {
         inst.transform.idt().translate(x, rootY, z).rotate(Vector3.Y, yaw);
+        if (lying) inst.transform.rotate(Vector3.X, 90f);     // de bruços: a frente (+Z) aponta para o chão
+    }
+
+    /** Deitado: o corpo fica de bruços, com a cabeça para a frente, sem animação de rastejar (não há clipe). */
+    public void setLying(boolean on) {
+        this.lying = on;
+    }
+
+    public boolean isLying() {
+        return lying;
+    }
+
+    /** Ponto mais à frente do esqueleto (Z do modelo): é o que toca o chão quando o corpo está de bruços. */
+    private float frontmostZ() {
+        float maxZ = -Float.MAX_VALUE;
+        for (int i = 0; i < n; i++) {
+            float z = nodes.get(i).globalTransform.getTranslation(tmpZ).z;
+            if (z > maxZ) maxZ = z;
+        }
+        return maxZ;
     }
 
     /** Posição mundial de cada osso (cabeça do osso), para hitboxes e para a mira. Preenche {@code out}. */
