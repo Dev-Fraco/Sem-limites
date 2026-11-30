@@ -4,6 +4,7 @@ import com.badlogic.gdx.graphics.g3d.ModelInstance;
 import com.badlogic.gdx.graphics.g3d.model.Animation;
 import com.badlogic.gdx.graphics.g3d.model.Node;
 import com.badlogic.gdx.graphics.g3d.utils.AnimationController;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Quaternion;
 import com.badlogic.gdx.math.Vector3;
@@ -369,6 +370,52 @@ public final class CharacterRig {
         }
     }
 
+    /** Postura de ombro: 0 = pega baixa (repouso de combate), 1 = coronha no ombro, cano na direção da mira. */
+    private float aimBlend;
+    /** Direção da mira no modelo (unitária). Usada quando o blend é maior que zero. */
+    private final Vector3 aimDirModel = new Vector3(0f, 0f, 1f);
+    /** Recuo do disparo: cano sobe (graus) e arma recua (m). Zero fora do disparo. */
+    private float recoilPitchDeg, recoilBackM;
+    static final float AIM_FOREGRIP_M = 0.18f;
+    static final float SHOULDER_STOCK_UP_M = 0.09f;
+    static final float SHOULDER_STOCK_BACK_M = 0.03f;
+    /** Para dentro do corpo (em direção ao centro), no lado do ombro direito. */
+    static final float SHOULDER_STOCK_IN_M = 0.03f;
+    /** Polo do cotovelo direito na mira: cotovelo para baixo e para fora, como num fuzil no ombro. */
+    static final Vector3 RIGHT_POLE_AIM = new Vector3(-0.6f, -1.0f, 0.2f);
+
+    /**
+     * Postura de ombro: {@code blend} de 0 (pega baixa) a 1 (coronha no ombro). {@code aimDirWorld} é a direção da mira
+     * no mundo; é convertida para o modelo (o rig pode estar girado). Sem pega, não faz nada.
+     */
+    public void setAimPose(float blend, Vector3 aimDirWorld) {
+        aimBlend = MathUtils.clamp(blend, 0f, 1f);
+        Matrix4 inv = new Matrix4(inst.transform).inv();
+        aimDirModel.set(aimDirWorld).rot(inv).nor();
+    }
+
+    /** Recuo do disparo (cano sobe em graus; arma recua em metros). Zero para remover. */
+    public void setRecoil(float pitchDeg, float backM) {
+        recoilPitchDeg = pitchDeg;
+        recoilBackM = Math.max(0f, backM);
+    }
+
+    public float aimBlend() { return aimBlend; }
+
+    /** Posição mundial da ponta do cano (socket "Muzzle"): de onde saem o clarão, o traçador e a bala. */
+    public Vector3 muzzleWorld(Vector3 out) {
+        Node socket = inst.getNode(hold.socketBone);
+        Vector3 m = new Vector3(HoldPose.MUZZLE_SOCKET_LOCAL).mul(socket.globalTransform);
+        return out.set(m).mul(inst.transform);
+    }
+
+    /** Posição mundial da ponta da coronha (socket virtual "Stock"). */
+    public Vector3 stockWorld(Vector3 out) {
+        Node socket = inst.getNode(hold.socketBone);
+        Vector3 m = new Vector3(HoldPose.STOCK_SOCKET_LOCAL).mul(socket.globalTransform);
+        return out.set(m).mul(inst.transform);
+    }
+
     /**
      * IK da pega: a empunhadura direita vem da arma (o punho segura a empunhadura), a dianteira fica na mão
      * esquerda, e cada braço é resolvido em dois ossos com cotovelo dentro dos limites.
@@ -376,14 +423,34 @@ public final class CharacterRig {
     private void applyHold() {
         Node anchor = inst.getNode(hold.anchorBone);
         Node socket = inst.getNode(hold.socketBone);
-        Vector3 grip = anchor.globalTransform.getTranslation(new Vector3()).add(hold.gripOffset);
-        Matrix4 weapon = hold.weaponFrame(grip, new Matrix4());          // arma no modelo
+        Vector3 shoulder = anchor.globalTransform.getTranslation(new Vector3());
+        Vector3 gripLow = new Vector3(shoulder).add(hold.gripOffset);
+        // cano e empunhadura da pega: baixa (blend 0) ou no ombro (blend 1), com recuo por cima
+        Vector3 barrelModel = new Vector3(hold.barrelDirModel).nor();
+        Vector3 grip = new Vector3(gripLow);
+        if (aimBlend > 0f) {
+            Vector3 dAim = aimDirModel;
+            barrelModel.scl(1f - aimBlend).mulAdd(dAim, aimBlend).nor();
+            // coronha encostada no ombro: a ponta da coronha fica no ombro, um pouco para trás e para cima
+            Matrix4 atOrigin = hold.weaponFrameFor(new Vector3(), barrelModel, new Matrix4());
+            Vector3 stockLocalModel = new Vector3(HoldPose.STOCK_SOCKET_LOCAL).mul(atOrigin);
+            // coronha no ombro: sobe até a altura da face e entra um pouco para o centro do corpo (encaixe)
+            Vector3 stockTarget = new Vector3(shoulder).add(SHOULDER_STOCK_IN_M, SHOULDER_STOCK_UP_M, 0f).mulAdd(barrelModel, -SHOULDER_STOCK_BACK_M);
+            Vector3 gripAim = new Vector3(stockTarget).sub(stockLocalModel);
+            grip.lerp(gripAim, aimBlend);
+        }
+        if (recoilBackM > 0f) grip.mulAdd(barrelModel, -recoilBackM);
+        if (recoilPitchDeg != 0f) barrelModel.rotate(new Vector3(barrelModel).crs(Vector3.Y).nor(), recoilPitchDeg).nor();
+        Matrix4 weapon = hold.weaponFrameFor(grip, barrelModel, new Matrix4());          // arma no modelo
         // mão direita: a arma está presa ao socket, então a mão = arma * inversa(socket na mão)
         Matrix4 rightHand = new Matrix4(weapon).mul(new Matrix4(socket.localTransform).inv());
-        solveArm("Right", rightHand.getTranslation(new Vector3()), RIGHT_POLE,
+        Vector3 rightPole = new Vector3(RIGHT_POLE).scl(1f - aimBlend).mulAdd(RIGHT_POLE_AIM, aimBlend);
+        solveArm("Right", rightHand.getTranslation(new Vector3()), rightPole,
                 rightHand.getRotation(new Quaternion()), null, null);
         // mão esquerda: segura a empunhadura dianteira, com os dedos ao longo do cano
-        Vector3 foreGrip = hold.foreGripLocal(new Vector3()).mul(weapon);
+        // guarda dianteira: a foreGripDistM da pega baixa; na postura de ombro, mais perto (o braço esquerdo alcança)
+        float foreDist = hold.foreGripDistM + (AIM_FOREGRIP_M - hold.foreGripDistM) * aimBlend;
+        Vector3 foreGrip = new Vector3(grip).mulAdd(barrelModel, foreDist);
         Vector3 barrel = new Vector3(hold.barrelLocal).rot(weapon).nor();
         Vector3 weaponUp = new Vector3(hold.upLocal).rot(weapon).nor();
         // mão esquerda sob o guarda-mão: dedos (eixo Y do osso) para o topo da arma, punho abaixo da dianteira,

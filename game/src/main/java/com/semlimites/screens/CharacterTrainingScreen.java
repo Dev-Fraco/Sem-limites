@@ -157,6 +157,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private float grenadeChargeS;
     private boolean grenadeWasHeld;
     private LootBox nearLoot;
+    /** Blend da postura de combate (0 = pega baixa, 1 = coronha no ombro). */
+    private float aimBlendS;
+    static final float AIM_POSE_RATE = 6f;
 
     /** Entrada simulada (teste de fumaça): substitui o analógico real enquanto ativa. */
     private boolean smokeActive;
@@ -353,6 +356,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         boolean aiming = held(ButtonId.AIM) && !input.isModal();
         boolean firing = held(ButtonId.FIRE) && !input.isModal() && !vitals.isHealing();
         boolean canRun = posture.canRun() && !aiming && !firing && !vitals.isHealing() && !input.isModal();
+        // postura de combate: sobe com MIRAR ou ATIRAR e desce suavemente ao soltar (sem corte)
+        aimBlendS += ((aiming || firing ? 1f : 0f) - aimBlendS) * (1f - (float) Math.exp(-AIM_POSE_RATE * dt));
         if (firing && weapon.tryFire()) {
             fireShot();
         }
@@ -582,6 +587,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
             player.playClip(clip, loco.playbackSpeed(), 0.2f);
         }
         player.setPlacement(playerPos.x, playerPos.z, ground.bodyYawDeg());
+        rig.forward(tmp);                                   // direção 3D da mira (com a inclinação da câmera)
+        player.setAimPose(aimBlendS, tmp);
         player.update(dt, loco.state() != LocomotionMachine.State.JUMP);
         if (loco.state() == LocomotionMachine.State.JUMP) {
             float footWorld = player.lowestFootY() + player.rootYValue();
@@ -604,6 +611,11 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         cam.direction.set(fwd);
         cam.up.set(0f, 1f, 0f);
         cam.fieldOfView = aimZoom.fovDeg();
+        if (inspectOn) {                                       // inspeção de pose (teste): câmera livre, sem efeito no jogo
+            cam.position.set(inspectFrom);
+            cam.lookAt(inspectTo);
+            cam.up.set(0f, 1f, 0f);
+        }
         cam.update();
     }
 
@@ -711,6 +723,20 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         float[] d = input.takeLookDelta();
         rig.rotate(d[0], d[1]);
         input.up(SMOKE_POINTER);
+    }
+
+    private boolean inspectOn;
+    private final Vector3 inspectFrom = new Vector3(), inspectTo = new Vector3();
+
+    /** Inspeção de pose (teste): posiciona a câmera livremente, olhando para um ponto. Não altera o jogo. */
+    public void smokeViewFrom(float fx, float fy, float fz, float tx, float ty, float tz) {
+        inspectOn = true;
+        inspectFrom.set(fx, fy, fz);
+        inspectTo.set(tx, ty, tz);
+    }
+
+    public void smokeViewReset() {
+        inspectOn = false;
     }
 
     /** Teste de fumaça: gira só a câmera até um yaw (o jogador fica como está). */

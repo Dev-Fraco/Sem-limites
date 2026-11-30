@@ -80,6 +80,17 @@ public final class HoldPose {
                 new float[]{90f, 90f, 95f, 95f, 90f});   // esquerda: envolve o guarda-mão (polegar a 90°: ponta na arma)
     }
 
+    /**
+     * Coronha do fuzil no referencial do socket {@code WeaponR} (origem = empunhadura). Medido na malha do modelo
+     * (vértices do material Gunmetal/Polymer, em coordenadas locais do osso): é a ponta da coronha, no eixo do cano.
+     */
+    public static final Vector3 STOCK_SOCKET_LOCAL = new Vector3(0.055f, -0.185f, -0.278f);
+    /**
+     * Socket virtual "Muzzle": ponta do cano, no referencial do socket {@code WeaponR}. Medido na malha: o vértice
+     * mais à frente no eixo do cano (a ponta é de onde saem o clarão, o traçador e a bala).
+     */
+    public static final Vector3 MUZZLE_SOCKET_LOCAL = new Vector3(-0.049f, 0.478f, 0.334f);
+
     /** Ponto da mão esquerda (empunhadura dianteira), no referencial do socket. */
     public Vector3 foreGripLocal(Vector3 out) {
         return out.set(barrelLocal).scl(foreGripDistM);
@@ -90,7 +101,15 @@ public final class HoldPose {
      * "para cima" o mais próximo possível do topo do mundo. Usa a base (cano, cima, lado) nos dois referenciais.
      */
     public Matrix4 weaponFrame(Vector3 grip, Matrix4 out) {
-        Vector3 m = new Vector3(barrelDirModel);
+        return weaponFrameFor(grip, barrelDirModel, out);
+    }
+
+    /**
+     * Como {@link #weaponFrame}, mas com a direção do cano dada (no modelo). Usado pela postura de ombro, em que o cano
+     * segue a mira. Não altera a pega baixa: {@code weaponFrame} chama esta função com {@link #barrelDirModel}.
+     */
+    public Matrix4 weaponFrameFor(Vector3 grip, Vector3 barrelDir, Matrix4 out) {
+        Vector3 m = new Vector3(barrelDir).nor();
         Vector3 upM = new Vector3(0f, 1f, 0f).mulAdd(m, -m.y).nor();   // "cima" do mundo, perpendicular ao cano
         if (upM.len2() < 1e-10f) upM.set(0f, 0f, 1f);                  // cano na vertical: referência secundária
         Vector3 sideM = new Vector3(m).crs(upM).nor();

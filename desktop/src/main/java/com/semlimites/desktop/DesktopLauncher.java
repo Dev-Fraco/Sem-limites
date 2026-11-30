@@ -51,12 +51,60 @@ public final class DesktopLauncher {
                 if (!(s instanceof CharacterTrainingScreen)) return;
                 CharacterTrainingScreen tr = (CharacterTrainingScreen) s;
                 t += Gdx.graphics.getDeltaTime();
-                if (hudScript) runHudScript(tr); else if (cameraScript) runCameraScript(tr); else runScript(tr);
-                if (hudScript ? hudDone : cameraScript ? camDone : t >= smokeSeconds) Gdx.app.exit();
+                if (poseScript) runPoseScript(tr);
+                else if (hudScript) runHudScript(tr); else if (cameraScript) runCameraScript(tr); else runScript(tr);
+                if (poseScript ? poseDone : hudScript ? hudDone : cameraScript ? camDone : t >= smokeSeconds) Gdx.app.exit();
             }
 
             private final boolean cameraScript = "true".equals(System.getProperty("smoke.camera"));
             private final boolean hudScript = "true".equals(System.getProperty("smoke.hud"));
+            private final boolean poseScript = "true".equals(System.getProperty("smoke.pose"));
+            private boolean poseDone;
+            private int poseStep;
+            private float poseT;
+
+            /**
+             * Inspeção de pose: jogador parado mirando (postura de ombro), vista de costas (câmera normal) e vistas livres
+             * de frente, de lado e de três quartos. Não altera o jogo: só posiciona a câmera de teste.
+             */
+            private void runPoseScript(CharacterTrainingScreen tr) {
+                poseT += Gdx.graphics.getDeltaTime();
+                switch (poseStep) {
+                    case 0:
+                        tr.smokeRealInput();
+                        tr.smokePlace(0f, -6f, 0f);
+                        tr.smokeHold(com.semlimites.hud.ButtonId.AIM, true);
+                        poseStep++; poseT = 0f;
+                        break;
+                    case 1:
+                        if (poseT >= 2.0f) { tr.capture(dir + "/pose-1-costas.png"); hudLogPose(tr, "costas"); poseStep++; poseT = 0f; }
+                        break;
+                    case 2:
+                        tr.smokeViewFrom(0f, 1.45f, -2.6f, 0f, 1.35f, -6f);
+                        if (poseT >= 0.3f) { tr.capture(dir + "/pose-2-frente.png"); hudLogPose(tr, "frente"); poseStep++; poseT = 0f; }
+                        break;
+                    case 3:
+                        tr.smokeViewFrom(-2.6f, 1.45f, -6f, 0f, 1.35f, -6f);
+                        if (poseT >= 0.3f) { tr.capture(dir + "/pose-3-lado-direito.png"); hudLogPose(tr, "lado direito"); poseStep++; poseT = 0f; }
+                        break;
+                    case 4:
+                        tr.smokeViewFrom(-2.0f, 1.7f, -2.4f, 0f, 1.35f, -6f);
+                        if (poseT >= 0.3f) { tr.capture(dir + "/pose-4-tres-quartos.png"); hudLogPose(tr, "tres quartos"); poseStep++; poseT = 0f; }
+                        break;
+                    case 5:
+                        tr.smokeViewReset();
+                        tr.smokeHold(com.semlimites.hud.ButtonId.AIM, false);
+                        poseDone = true;
+                        break;
+                    default:
+                        break;
+                }
+            }
+
+            private void hudLogPose(CharacterTrainingScreen tr, String vista) {
+                System.out.println("POSE " + vista + ": " + tr.status());
+            }
+
             private boolean hudDone;
             private CharacterTrainingScreen hudTr;
             private final java.util.ArrayDeque<Object[]> hudActs = new java.util.ArrayDeque<>();
@@ -138,6 +186,8 @@ public final class DesktopLauncher {
                 act(0.3f, () -> hudLogLater("H24 atirando (RUN e aim soltos), camera girando", d + "/hud-05-atirar.png"));
                 act(0.3f, () -> { pressAt(AIM, 13); hudLogLater("H25 MIRAR (dedo 13)", null); });
                 act(0.5f, () -> hudLogLater("H26 mirando: fov deve fechar para 45", d + "/hud-06-mirar.png"));
+                act(0.5f, () -> { tr.smokeCameraYaw(90f); });
+                act(0.6f, () -> { tr.capture(d + "/hud-06b-mirar-lado.png"); hudLog("H26b postura de ombro vista de lado (so a camera girou)"); tr.smokeCameraYaw(0f); });
                 act(0.2f, () -> { pressAt(RUN, 14); hudLogLater("H27 CORRER (dedo 14) com MIRAR: a corrida nao entra (estado WALK)", null); });
                 act(0.5f, () -> { releaseAt(AIM, 13); hudLogLater("H28 soltou MIRAR: CORRER ativa (estado RUN)", null); });
                 act(0.3f, () -> { releaseAt(FIRE, 12); hudLogLater("H29 soltou ATIRAR: o analogico continua", null); });
