@@ -9,12 +9,19 @@ public final class ArenaTargets {
 
     private final float[] hp;
     private final float[] respawnS;
+    private final boolean invencivel;
     public int shots, hits, kills;
     public float damageTotal;
 
     public ArenaTargets(int n) {
+        this(n, false);
+    }
+
+    /** Com {@code invencivel}, o alvo leva acertos e conta o dano, mas nunca morre (fica sempre em pé). */
+    public ArenaTargets(int n, boolean invencivel) {
         hp = new float[n];
         respawnS = new float[n];
+        this.invencivel = invencivel;
         for (int i = 0; i < n; i++) hp[i] = HP;
     }
 
@@ -36,6 +43,7 @@ public final class ArenaTargets {
         if (!alive(i)) return false;
         hits++;
         damageTotal += damage;
+        if (invencivel) return false;
         hp[i] -= damage;
         if (hp[i] > 0f) return false;
         kills++;

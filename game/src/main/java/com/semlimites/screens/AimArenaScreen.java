@@ -17,6 +17,7 @@ import com.badlogic.gdx.graphics.g3d.Material;
 import com.badlogic.gdx.graphics.g3d.Model;
 import com.badlogic.gdx.graphics.g3d.ModelBatch;
 import com.badlogic.gdx.graphics.g3d.ModelInstance;
+import net.mgsx.gltf.scene3d.scene.SceneManager;
 import com.badlogic.gdx.graphics.g3d.attributes.ColorAttribute;
 import com.badlogic.gdx.graphics.g3d.environment.DirectionalLight;
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
@@ -28,7 +29,10 @@ import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.semlimites.camera.AimZoom;
 import com.semlimites.camera.ThirdPersonRig;
-import com.semlimites.combat.HitboxSet;
+import com.semlimites.character.CharacterAssets;
+import com.semlimites.character.CharacterRig;
+import com.semlimites.combat.Capsule;
+import com.semlimites.combat.SkeletonLayout;
 import com.semlimites.combat.ShotResolver;
 import com.semlimites.hud.Reticles;
 import com.semlimites.hud.Scope;
@@ -38,6 +42,7 @@ import com.semlimites.mira.AimCoordinator;
 import com.semlimites.mira.ArenaTargets;
 import com.semlimites.mira.BotMira;
 import com.semlimites.settings.AimSettingsStore;
+import com.semlimites.settings.GameSettings;
 import com.semlimites.weapons.RecoilState;
 import com.semlimites.weapons.Sight;
 import com.semlimites.weapons.WeaponCatalog;
@@ -45,7 +50,9 @@ import com.semlimites.weapons.WeaponSpec;
 import com.semlimites.weapons.WeaponState;
 import com.semlimites.world.Colliders;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
@@ -68,7 +75,7 @@ public class AimArenaScreen extends ScreenAdapter {
     private enum Action { MODO, MIRA, ZERAR, RECARREGAR, AJUSTES, VOLTAR }
 
     private final Navigator game;
-    private final Sensitivity sens = new Sensitivity();
+    private final Sensitivity sens = GameSettings.get().sensitivity();   // a mesma das configurações: vale na hora
     private final AimController aim = new AimController();
     private final AimCoordinator coordinator = new AimCoordinator();
     private final ThirdPersonRig rig = new ThirdPersonRig();
@@ -78,15 +85,18 @@ public class AimArenaScreen extends ScreenAdapter {
     private final WeaponState weapon = new WeaponState(spec);
     private final WeaponCatalog.Category weaponCat = WeaponCatalog.category(0);   // AKM (fuzil): única com modelo
     private final Colliders colliders = new Colliders();
-    private final HitboxSet hitboxes = HitboxSet.trainingProxy();
+    private final SceneManager sm = new SceneManager(80);                    // personagens (PBR), desenhados com o SceneManager
+    private final CharacterRig[] rigs;
+    private final List<Map<String, Vector3>> boneMaps = new ArrayList<>();
+    private final List<List<Capsule>> capsules = new ArrayList<>();
+    private final List<SkeletonLayout.Segment> segments = SkeletonLayout.standard();
     private final Scope scope = new Scope();
     private final Random sorteio = new Random();
 
     private final BotMira[] bots = {
-            new BotMira(BotMira.Tipo.PARADO, -1.5f, 1.5f, 16f),
-            new BotMira(BotMira.Tipo.ANDANDO, -9f, 9f, 24f),
-            new BotMira(BotMira.Tipo.CORRENDO, -18f, 18f, 34f)};
-    private final ArenaTargets alvos = new ArenaTargets(bots.length);
+            new BotMira(BotMira.Tipo.PARADO, -4f, -4f, 16f),
+            new BotMira(BotMira.Tipo.PARADO, 4f, 4f, 16f)};
+    private final ArenaTargets alvos = new ArenaTargets(bots.length, true);   // invencíveis: nunca morrem
     private final Vector3[] torsos = new Vector3[bots.length];
     private final boolean[] vivos = new boolean[bots.length];
     private final Vector3 feetAt = new Vector3();
@@ -116,9 +126,8 @@ public class AimArenaScreen extends ScreenAdapter {
     private final PerspectiveCamera cam = new PerspectiveCamera(AimZoom.FOV_NORMAL_DEG, 1280f, 720f);
     private final Environment env = new Environment();
     private final ModelBatch modelBatch = new ModelBatch();
-    private final ModelInstance[] botInst = new ModelInstance[bots.length];
     private final ModelInstance floorInst;
-    private final Model botModel, floorModel;
+    private final Model floorModel;
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final SpriteBatch batch = new SpriteBatch();
     private final BitmapFont font = new BitmapFont();
@@ -182,7 +191,7 @@ public class AimArenaScreen extends ScreenAdapter {
 
     public AimArenaScreen(Navigator game) {
         this.game = game;
-        AimSettingsStore.load(sens);
+        rigs = new CharacterRig[bots.length];
         layoutButtons();
 
         env.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.45f, 0.45f, 0.48f, 1f));
@@ -190,11 +199,20 @@ public class AimArenaScreen extends ScreenAdapter {
         ModelBuilder mb = new ModelBuilder();
         long attrs = VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal;
         floorModel = mb.createBox(60f, 0.1f, 60f, new Material(ColorAttribute.createDiffuse(0.30f, 0.33f, 0.28f, 1f)), attrs);
-        botModel = mb.createCapsule(0.35f, 1.1f, 16, new Material(ColorAttribute.createDiffuse(0.55f, 0.2f, 0.18f, 1f)), attrs);
         floorInst = new ModelInstance(floorModel, 0f, -0.05f, 0f);
+        sm.environment.set(new ColorAttribute(ColorAttribute.AmbientLight, 0.45f, 0.45f, 0.48f, 1f));
+        sm.environment.add(new DirectionalLight().set(0.85f, 0.82f, 0.75f, -0.4f, -1f, -0.35f));
+        sm.environment.add(new DirectionalLight().set(0.32f, 0.33f, 0.36f, 0.3f, -0.25f, 0.9f));
+        CharacterAssets assets = CharacterAssets.get();          // o mesmo personagem do jogador
         for (int i = 0; i < bots.length; i++) {
-            botInst[i] = new ModelInstance(botModel);
+            rigs[i] = new CharacterRig(assets);
+            rigs[i].setRest();
+            rigs[i].setPlacement(bots[i].x(), bots[i].z, 180f);
+            rigs[i].update(0f, true);
+            sm.addScene(rigs[i].scene);
             torsos[i] = new Vector3();
+            boneMaps.add(new HashMap<>());
+            capsules.add(new ArrayList<>());
         }
         reiniciaTodos();
     }
@@ -298,13 +316,13 @@ public class AimArenaScreen extends ScreenAdapter {
         }
 
         for (int i = 0; i < bots.length; i++) {
-            if (!alvos.alive(i)) {
-                if (alvos.tick(i, dt)) bots[i].reinicia();   // volta: vida cheia e de volta à faixa
-            } else {
-                float ang = bots[i].passo(dt, sorteio);
-                botInst[i].transform.idt().translate(bots[i].x(), 0.9f, bots[i].z).rotate(Vector3.Y, MathUtils.radiansToDegrees * ang);
-            }
+            float ang = bots[i].passo(dt, sorteio);          // parado: vira para o jogador
+            rigs[i].setPlacement(bots[i].x(), bots[i].z, MathUtils.radiansToDegrees * ang);
+            rigs[i].update(dt, true);
+            rigs[i].bonePositions(boneMaps.get(i));
+            SkeletonLayout.build(boneMaps.get(i), segments, capsules.get(i));
         }
+        sm.update(dt);
 
         aimZoom.updateTo(dt, aimHeld ? sight().fovAimDeg : AimZoom.FOV_NORMAL_DEG);
         scope.update(dt, aimHeld && sight() == Sight.SNIPER);
@@ -319,8 +337,7 @@ public class AimArenaScreen extends ScreenAdapter {
         ShotResolver.Result melhorR = null;
         for (int i = 0; i < bots.length; i++) {
             if (!vivos[i]) continue;
-            feetAt.set(bots[i].x(), 0f, bots[i].z);
-            ShotResolver.Result r = ShotResolver.resolve(ray, RANGE_M, colliders, hitboxes, feetAt);
+            ShotResolver.Result r = ShotResolver.resolveCapsules(ray, RANGE_M, colliders, capsules.get(i));
             if (r.kind == ShotResolver.Kind.BODY) {
                 float d = r.point.dst(camPos);
                 if (d < melhorD) {
@@ -387,10 +404,9 @@ public class AimArenaScreen extends ScreenAdapter {
         cam.update();
         modelBatch.begin(cam);
         modelBatch.render(floorInst, env);
-        for (int i = 0; i < bots.length; i++) {
-            if (vivos[i]) modelBatch.render(botInst[i], env);
-        }
         modelBatch.end();
+        sm.camera = cam;
+        sm.render();                                     // personagens
     }
 
     private void drawButtons() {
@@ -449,7 +465,8 @@ public class AimArenaScreen extends ScreenAdapter {
         font.dispose();
         modelBatch.dispose();
         floorModel.dispose();
-        botModel.dispose();
+        sm.dispose();
+        for (CharacterRig r : rigs) if (r != null) r.dispose();
         scope.dispose();
     }
 }

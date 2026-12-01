@@ -15,18 +15,20 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector3;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.semlimites.input.Sensitivity;
-import com.semlimites.settings.AimSettingsStore;
+import com.semlimites.settings.GameSettings;
 
 /**
- * Editar sensibilidade: uma barra de 0 a 200 por item (100 = 1,0 = padrão). Ao voltar, os ajustes são salvos.
+ * Configurações editáveis: sensibilidades (coluna da esquerda) e câmera (coluna da direita). Cada linha inteira
+ * responde ao toque, e a barra acompanha o dedo. Os valores valem na hora, na sala de treino e na arena.
  */
 public class AimSettingsScreen extends ScreenAdapter {
-    private static final int ROWS = 7;
-    private static final float COL_X[] = {60f, 680f};
-    private static final float ROW_H = 60f, TOP_Y = 540f, BAR_W = 540f;
+    private static final int SENS = GameSettings.SENS_COUNT;
+    private static final float[] COL_X = {60f, 660f};
+    private static final float ROW_H = 60f, TOP_Y = 540f, BAR_W = 500f;
 
     private final Navigator game;
-    private final Sensitivity sens = new Sensitivity();
+    private final GameSettings settings = GameSettings.get();
+    private final Sensitivity sens = settings.sensitivity();
     private final OrthographicCamera cam = new OrthographicCamera();
     private final FitViewport viewport = new FitViewport(1280, 720, cam);
     private final ShapeRenderer shapes = new ShapeRenderer();
@@ -34,7 +36,7 @@ public class AimSettingsScreen extends ScreenAdapter {
     private final BitmapFont font = new BitmapFont();
     private final GlyphLayout glyph = new GlyphLayout();
     private final Rectangle back = new Rectangle(60f, 40f, 240f, 56f);
-    private final Rectangle reset = new Rectangle(340f, 40f, 260f, 56f);
+    private final Rectangle reset = new Rectangle(340f, 40f, 300f, 56f);
     private final Vector3 touch = new Vector3();
     private int active = -1;
 
@@ -44,7 +46,10 @@ public class AimSettingsScreen extends ScreenAdapter {
             touch.set(screenX, screenY, 0f);
             viewport.unproject(touch);
             if (back.contains(touch.x, touch.y)) { voltar(); return true; }
-            if (reset.contains(touch.x, touch.y)) { sens.reset(); return true; }
+            if (reset.contains(touch.x, touch.y)) {
+                settings.resetAll();
+                return true;
+            }
             active = itemAt(touch.x, touch.y);
             if (active >= 0) setFrom(active, touch.x);
             return true;
@@ -74,34 +79,36 @@ public class AimSettingsScreen extends ScreenAdapter {
 
     public AimSettingsScreen(Navigator game) {
         this.game = game;
-        AimSettingsStore.load(sens);
     }
 
+    /** Coluna e linha de um item: sensibilidades na esquerda (0 a 6), câmera na direita (7 a 10). */
     private static float barX(int item) {
-        return COL_X[item < ROWS ? 0 : 1];
+        return COL_X[item < SENS ? 0 : 1];
     }
 
     private static float barY(int item) {
-        return TOP_Y - (item % ROWS) * ROW_H;
+        int row = item < SENS ? item : item - SENS;
+        return TOP_Y - row * ROW_H;
     }
 
-    /** Índice do item cuja barra está sob o toque (com folga vertical), ou -1. */
+    /** Índice do item sob o toque: a linha inteira conta (a barra fina é difícil de acertar no celular). */
     private static int itemAt(float x, float y) {
-        for (int i = 0; i < Sensitivity.NAMES.length; i++) {
-            float bx = barX(i), by = barY(i) - 6f;
-            if (x >= bx - 12f && x <= bx + BAR_W + 12f && y >= by - 16f && y <= by + 30f) return i;
+        for (int i = 0; i < GameSettings.ITEM_COUNT; i++) {
+            float bx = barX(i), by = barY(i);
+            if (x >= bx - 24f && x <= bx + BAR_W + 24f && y >= by - 22f && y <= by + ROW_H - 22f) return i;
         }
         return -1;
     }
 
     private void setFrom(int item, float x) {
-        float f = (x - barX(item)) / BAR_W;
-        int s = Math.round(f * 200f);
-        sens.set(item, Sensitivity.fromSlider(s));
+        int s = Math.round((x - barX(item)) / BAR_W * 200f);
+        s = Math.max(0, Math.min(200, s));
+        if (item < SENS) sens.set(item, Sensitivity.fromSlider(s));
+        else settings.setCameraSlider(item - SENS, s);
     }
 
     private void voltar() {
-        AimSettingsStore.save(sens);
+        settings.save();
         game.showSettingsMenu();
     }
 
@@ -125,11 +132,11 @@ public class AimSettingsScreen extends ScreenAdapter {
         batch.setProjectionMatrix(cam.combined);
 
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        for (int i = 0; i < Sensitivity.NAMES.length; i++) {
+        for (int i = 0; i < GameSettings.ITEM_COUNT; i++) {
             float bx = barX(i), by = barY(i);
+            float f = i < SENS ? Math.min(1f, sens.get(i) / 2f) : settings.cameraSlider(i - SENS) / 200f;
             shapes.setColor(0.16f, 0.16f, 0.18f, 1f);
             shapes.rect(bx, by, BAR_W, 14f);
-            float f = Math.min(1f, sens.get(i) / 2f);
             shapes.setColor(i == active ? new Color(1f, 0.92f, 0.4f, 1f) : new Color(0.94f, 0.80f, 0.12f, 1f));
             shapes.rect(bx, by, BAR_W * f, 14f);
             shapes.setColor(1f, 1f, 1f, 1f);
@@ -144,22 +151,36 @@ public class AimSettingsScreen extends ScreenAdapter {
         batch.begin();
         font.getData().setScale(2.2f);
         font.setColor(1f, 1f, 1f, 1f);
-        font.draw(batch, "EDITAR SENSIBILIDADE", 60f, 690f);
+        font.draw(batch, "CONFIGURACOES", 60f, 690f);
         font.getData().setScale(1.1f);
         font.setColor(0.7f, 0.7f, 0.7f, 1f);
-        font.draw(batch, "Arraste a barra: 0 a 200 (100 = padrao). Ao atirar valem so X e Y.", 60f, 652f);
-        for (int i = 0; i < Sensitivity.NAMES.length; i++) {
+        font.draw(batch, "Arraste a barra (ou toque na linha). Os valores valem na hora, no treino e na arena.", 60f, 652f);
+        font.getData().setScale(1.4f);
+        font.setColor(0.94f, 0.80f, 0.12f, 1f);
+        font.draw(batch, "SENSIBILIDADE", COL_X[0], 616f);
+        font.draw(batch, "CAMERA", COL_X[1], 616f);
+        for (int i = 0; i < GameSettings.ITEM_COUNT; i++) {
             float bx = barX(i), by = barY(i);
             font.getData().setScale(1.2f);
             font.setColor(0.9f, 0.9f, 0.9f, 1f);
-            font.draw(batch, Sensitivity.NAMES[i], bx, by + 40f);
+            font.draw(batch, label(i), bx, by + 40f);
             font.setColor(0.94f, 0.80f, 0.12f, 1f);
-            font.draw(batch, String.valueOf(sens.toSlider(i)), bx + BAR_W + 22f, by + 14f);
+            font.draw(batch, value(i), bx + BAR_W + 16f, by + 14f);
         }
         font.getData().setScale(1.6f);
         drawCentered("VOLTAR", back, new Color(0.05f, 0.05f, 0.05f, 1f));
         drawCentered("RESTAURAR PADROES", reset, new Color(1f, 1f, 1f, 1f));
         batch.end();
+    }
+
+    private static String label(int i) {
+        return i < SENS ? Sensitivity.NAMES[i] : GameSettings.CAMERA_NAMES[i - SENS];
+    }
+
+    private String value(int i) {
+        if (i < SENS) return String.valueOf(sens.toSlider(i));
+        int c = i - SENS;
+        return String.format(java.util.Locale.ROOT, "%.2f", settings.camera(c)) + GameSettings.CAMERA_UNITS[c];
     }
 
     private void drawCentered(String text, Rectangle r, Color c) {

@@ -188,6 +188,12 @@ public final class CharacterRig {
         if (desc != null) desc.speed = speed;
     }
 
+    /** Corta a mistura em andamento: a pose passa direto para a nova, sem transição (ex.: deitar instantâneo). */
+    public void snapPose() {
+        blendLeft = 0f;
+        hasSnapshot = false;
+    }
+
     /** Volta à pose de repouso (com mistura). */
     public void setRest() {
         if (mode == Mode.REST) return;

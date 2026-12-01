@@ -21,6 +21,9 @@ public final class ShoulderCameraRig {
     private final ThirdPersonCameraController controller;
     private final PerspectiveCamera camera;
     private final CameraTuning tuning = new CameraTuning();
+
+    /** Valores de câmera deste rig (podem ser alterados ao vivo pelas configurações). */
+    public CameraTuning tuning() { return tuning; }
     private final Vector3 tmp = new Vector3();
 
     public ShoulderCameraRig(PerspectiveCamera camera, Colliders colliders) {

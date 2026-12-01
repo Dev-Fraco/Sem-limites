@@ -44,6 +44,7 @@ import com.semlimites.hud.Reticles;
 import com.semlimites.input.AimController;
 import com.semlimites.input.Sensitivity;
 import com.semlimites.settings.AimSettingsStore;
+import com.semlimites.settings.GameSettings;
 import com.semlimites.settings.HudCustomStore;
 import com.semlimites.weapons.WeaponCatalog;
 import com.semlimites.mira.AimCoordinator;
@@ -143,6 +144,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
 
     private final CharacterRig player;
     private final CharacterRig botRig;
+    private boolean wasProne, pendingSnap;
     private final List<Capsule> botCapsules = new ArrayList<>();
     private final List<SkeletonLayout.Segment> segments = SkeletonLayout.standard();
     private final Map<String, Vector3> bones = new HashMap<>();
@@ -176,7 +178,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final RecoilState recoil = new RecoilState();
     private final Vector3 botTorsoFallback = new Vector3(0f, 1.2f, BOT_Z_M);
     private final AimCoordinator coordinator = new AimCoordinator();
-    private final Sensitivity sensitivity = new Sensitivity();
+    private final Sensitivity sensitivity = GameSettings.get().sensitivity();   // a mesma das configurações: vale na hora
     private final AimController aimCtrl = new AimController();
     /** Arma em uso: rifle de treino, categoria FUZIL (ver WeaponCatalog). */
     private static final WeaponCatalog.Category WEAPON_CAT = WeaponCatalog.Category.FUZIL;
@@ -254,7 +256,6 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     };
 
     public CharacterTrainingScreen(Navigator game) {
-        AimSettingsStore.load(sensitivity);
         this.game = game;
         this.rig = new ShoulderCameraRig(cam, colliders);
         weapon.setInfinite(true);                 // treino: munição infinita
@@ -278,7 +279,6 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         botRig = new CharacterRig(assets);
         // as duas instâncias seguram o fuzil (é o mesmo modelo, com a arma presa à mão direita)
         player.setHold(HoldPose.rifleLowReady());
-        botRig.setHold(HoldPose.rifleLowReady());
         sm.addScene(player.scene);
         sm.addScene(botRig.scene);
         botRig.setPlacement(0f, BOT_Z_M, 180f);
@@ -295,22 +295,31 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         ModelBuilder mb = new ModelBuilder();
         long attrs = VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal;
         Model floor = mb.createBox(60f, 0.1f, 60f, pbr(0.30f, 0.33f, 0.28f, 1f), attrs);
-        Model wall = mb.createBox(60f, 3f, 0.5f, pbr(0.42f, 0.42f, 0.40f, 1f), attrs);
+        Model wallNS = mb.createBox(60f, 6f, 0.5f, pbr(0.36f, 0.38f, 0.40f, 1f), attrs);
+        Model wallEW = mb.createBox(0.5f, 6f, 60f, pbr(0.36f, 0.38f, 0.40f, 1f), attrs);
+        Model roof = mb.createBox(60f, 0.4f, 60f, pbr(0.20f, 0.21f, 0.23f, 1f), attrs);
+        Model column = mb.createBox(0.6f, 6f, 0.6f, pbr(0.25f, 0.27f, 0.30f, 1f), attrs);
         Model cover = mb.createBox(2.4f, 1.2f, 0.7f, pbr(0.36f, 0.27f, 0.18f, 1f), attrs);
         Model mark = mb.createBox(0.4f, 0.03f, 1.6f, pbr(0.9f, 0.75f, 0.1f, 1f), attrs);
         roomModels.add(floor);
-        roomModels.add(wall);
+        roomModels.add(wallNS);
+        roomModels.add(wallEW);
+        roomModels.add(roof);
+        roomModels.add(column);
         roomModels.add(cover);
         roomModels.add(mark);
         sm.addScene(new Scene(new ModelInstance(floor, 0f, -0.05f, 0f)));
-        sm.addScene(new Scene(new ModelInstance(wall, 0f, 1.5f, -30f)));
-        sm.addScene(new Scene(new ModelInstance(wall, 0f, 1.5f, 30f)));
-        ModelInstance west = new ModelInstance(wall, -30f, 1.5f, 0f);
-        west.transform.rotate(Vector3.Y, 90f);
-        sm.addScene(new Scene(west));
-        ModelInstance east = new ModelInstance(wall, 30f, 1.5f, 0f);
-        east.transform.rotate(Vector3.Y, 90f);
-        sm.addScene(new Scene(east));
+        sm.addScene(new Scene(new ModelInstance(wallNS, 0f, 3f, -30f)));
+        sm.addScene(new Scene(new ModelInstance(wallNS, 0f, 3f, 30f)));
+        sm.addScene(new Scene(new ModelInstance(wallEW, -30f, 3f, 0f)));
+        sm.addScene(new Scene(new ModelInstance(wallEW, 30f, 3f, 0f)));
+        sm.addScene(new Scene(new ModelInstance(roof, 0f, 6.2f, 0f)));
+        for (float x = -24f; x <= 24f; x += 12f) {          // colunas de aço ao longo das paredes
+            for (float z : new float[]{-29.5f, 29.5f}) sm.addScene(new Scene(new ModelInstance(column, x, 3f, z)));
+        }
+        for (float z = -24f; z <= 24f; z += 12f) {
+            for (float x : new float[]{-29.5f, 29.5f}) sm.addScene(new Scene(new ModelInstance(column, x, 3f, z)));
+        }
         for (float d = 10f; d <= 50f; d += 10f) {
             sm.addScene(new Scene(new ModelInstance(mark, -2f, 0.02f, d)));
             sm.addScene(new Scene(new ModelInstance(mark, 2f, 0.02f, d)));
@@ -318,10 +327,11 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         sm.addScene(new Scene(new ModelInstance(cover, -6f, 0.6f, 8f)));
         sm.addScene(new Scene(new ModelInstance(cover, 6f, 0.6f, 12f)));
         sm.addScene(new Scene(new ModelInstance(cover, -4f, 0.6f, 34f)));
-        colliders.addBox(0f, 1.5f, -30f, 60f, 3f, 0.5f);
-        colliders.addBox(0f, 1.5f, 30f, 60f, 3f, 0.5f);
-        colliders.addBox(-30f, 1.5f, 0f, 0.5f, 3f, 60f);
-        colliders.addBox(30f, 1.5f, 0f, 0.5f, 3f, 60f);
+        // galpão fechado: paredes de 6 m (o teto é só visual: o movimento usa planta, e uma caixa no teto bloquearia tudo)
+        colliders.addBox(0f, 3f, -30f, 60f, 6f, 0.5f);
+        colliders.addBox(0f, 3f, 30f, 60f, 6f, 0.5f);
+        colliders.addBox(-30f, 3f, 0f, 0.5f, 6f, 60f);
+        colliders.addBox(30f, 3f, 0f, 0.5f, 6f, 60f);
         colliders.addBox(-6f, 0.6f, 8f, 2.4f, 1.2f, 0.7f);
         colliders.addBox(6f, 0.6f, 12f, 2.4f, 1.2f, 0.7f);
         colliders.addBox(-4f, 0.6f, 34f, 2.4f, 1.2f, 0.7f);
@@ -622,6 +632,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         // deitado: o corpo fica no chão e não anda (não há clipe de rastejar; ver docs/integracao/hud-mobile.md)
         boolean prone = posture.stance() == Posture.Stance.PRONE;
         player.setLying(prone);
+        if (prone != wasProne) {
+            wasProne = prone;
+            pendingSnap = true;          // deitar/levantar: sem transição (ver snap abaixo)
+        }
         float jx = smokeActive ? smokeX : (input.isModal() || prone ? 0f : input.joyX());
         float jy = smokeActive ? smokeY : (input.isModal() || prone ? 0f : input.joyY());
         ground.update(dt, jx, jy, rig.yawDeg(), runHeld, canRun, posture.speedFactor(), aiming);
@@ -662,6 +676,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         player.setLegPose(legBackS, crouchS);
         player.setRecoil(recoil.pitchDeg(), recoil.backM());
         player.setHop(loco.hopHeightM());                   // salto procedural: sem clipe, os pés continuam no chão + altura
+        if (pendingSnap) {
+            player.snapPose();
+            pendingSnap = false;
+        }
         player.update(dt, true);
         if (loco.state() == LocomotionMachine.State.JUMP) {
             float footWorld = player.lowestFootY() + player.rootYValue();
@@ -676,6 +694,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private void updateCamera(float dt) {
         // a câmera de ombro (pacote) lê o personagem e o analógico: pivô, colisão, FOV e balanço vêm dela
         boolean modal = input.isModal();
+        GameSettings.get().applyTo(rig.tuning());          // câmera: valores das configurações, ao vivo
         rig.update(dt, playerPos, ground.bodyYawDeg(),
                 modal ? 0f : input.joyX(), modal ? 0f : input.joyY(), ground.running());
         rig.cameraPosition(camPos);
