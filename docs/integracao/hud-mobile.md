@@ -116,7 +116,7 @@ Capturas de estado: `hud-05-atirar.png` (PRESSED), `hud-10-granada-carregando.pn
 
 - `core/…/hud/`: `ButtonId`, `HudLayout`, `HudInput` (roteador de toque).
 - `core/…/player/`: `Inventory`, `PlayerVitals` (cura), `Posture`.
-- `core/…/combat/Grenade`, `core/…/world/DeployedWalls`, `core/…/loot/LootBox`, `core/…/camera/AimZoom`.
+- `core/…/combat/Grenade`, `core/…/world/MedievalWall`, `core/…/loot/LootBox`, `core/…/camera/AimZoom`.
 - `game/…/hud/MobileHud`: desenho dos PNGs e estados visuais.
 - `game/…/screens/CharacterTrainingScreen`: integração das ações.
 - `character/…/CharacterRig`: pose de bruços (`setLying`), desligada por padrão.

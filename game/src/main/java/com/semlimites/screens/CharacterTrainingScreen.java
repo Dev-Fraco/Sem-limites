@@ -66,7 +66,6 @@ import com.semlimites.weapons.WeaponSpec;
 import com.semlimites.weapons.WeaponState;
 import com.semlimites.world.CircleMover;
 import com.semlimites.world.Colliders;
-import com.semlimites.world.DeployedWalls;
 import com.semlimites.world.MedievalWall;
 import com.semlimites.fx.MedievalWallArt;
 import net.mgsx.gltf.scene3d.scene.Scene;
@@ -133,9 +132,11 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final WeaponState weapon = new WeaponState(WeaponSpec.trainingRifle());
     private final TrainingBot bot = new TrainingBot();
     private final LocomotionMachine loco = new LocomotionMachine();
-    private final DeployedWalls walls;
-    private final MedievalWall wall = new MedievalWall(0f, 6f);      // entre o nascimento (z=-4) e os bots (z=20)
-    private MedievalWallArt wallArt;
+    /** Muralhas implantadas pelo botão de parede (até MAX_MURALHAS), cada uma com seu visual. */
+    private final List<MedievalWall> muralhas = new ArrayList<>();
+    private final List<MedievalWallArt> muralhaArts = new ArrayList<>();
+    private static final int MAX_MURALHAS = 4;
+    private static final float RAIO_JOGADOR_M = 0.45f;
     private final List<LootBox> loot = new ArrayList<>();
     private final Map<LootBox, Scene> lootScenes = new HashMap<>();
     private final List<Thrown> thrown = new ArrayList<>();
@@ -269,12 +270,9 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         // luz de preenchimento: a principal aponta para baixo, então as faces verticais (paredes, coberturas, caixas)
         // ficavam sem luz e apareciam pretas. Esta vem da direção oposta à câmera.
         env.add(new DirectionalLight().set(0.32f, 0.33f, 0.36f, 0.3f, -0.25f, 0.9f));
-        walls = new DeployedWalls(colliders, ARENA_HALF_M);
 
         buildRoom();
         buildLoot();
-        wall.registerColliders(colliders);                // muralha com janela: mesma geometria que a visual
-        wallArt = new MedievalWallArt(wall, sm, env);
         player = new CharacterRig(assets);
         botRig = new CharacterRig(assets);
         // as duas instâncias seguram o fuzil (é o mesmo modelo, com a arma presa à mão direita)
@@ -386,8 +384,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         weapon.update(dt);
         vitals.update(dt);
         posture.update(dt);
-        wall.update(dt);
-        wallArt.update();
+        for (int i = 0; i < muralhas.size(); i++) {
+            muralhas.get(i).update(dt);
+            muralhaArts.get(i).update(dt);
+        }
         for (int i = 0; i < flashS.length; i++) flashS[i] = Math.max(0f, flashS[i] - dt);
         if (input.consumeBack()) {
             game.showLobby();
@@ -502,9 +502,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         if (tap(ButtonId.RELOAD) && weapon.startReload()) flash(ButtonId.RELOAD);
         if (tap(ButtonId.MEDKIT) && vitals.startHeal(inv, weapon.isReloading())) flash(ButtonId.MEDKIT);
         if (tap(ButtonId.WALL) && deployWall()) flash(ButtonId.WALL);
-        if (tap(ButtonId.INTERACT) && wall.inInteractRange(playerPos.x, playerPos.z)) {
-            wall.toggleWindow();
-            flash(ButtonId.INTERACT);
+        if (tap(ButtonId.INTERACT)) {
+            MedievalWall perto = muralhaPerto();
+            if (perto != null) {
+                perto.toggleWindow();
+                flash(ButtonId.INTERACT);
+            }
         }
         if (tap(ButtonId.PICK_BOX) && nearLoot != null && !nearLoot.isEmpty() && nearLoot.takeAll(inv, weapon) > 0) {
             flash(ButtonId.PICK_BOX);
@@ -558,21 +561,25 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         }
     }
 
-    /** Parede à frente do corpo: só se houver parede no inventário e o lugar estiver livre. */
+    /** Muralha em U na frente do corpo (como o gelo do Free Fire): só com parede no inventário e lugar livre. */
     private boolean deployWall() {
-        if (inv.walls() == 0) return false;
-        Vector3 c = DeployedWalls.spot(playerPos, bodyFwd.x, bodyFwd.z, tmp);
-        if (!walls.canPlace(c, bodyFwd.x, bodyFwd.z, playerPos)) return false;
-        walls.placeAt(c, bodyFwd.x, bodyFwd.z, playerPos);
+        if (inv.walls() == 0 || muralhas.size() >= MAX_MURALHAS) return false;
+        MedievalWall w = MedievalWall.forPlayer(playerPos.x, playerPos.z, bodyFwd.x, bodyFwd.z);
+        if (!w.canPlace(colliders, ARENA_HALF_M, playerPos.x, playerPos.z, RAIO_JOGADOR_M)) return false;
+        w.registerColliders(colliders);
+        muralhas.add(w);
+        muralhaArts.add(new MedievalWallArt(w, sm, env, muralhas.size() == 1));   // luzes só numa muralha
         inv.takeWall();
-        float[] s = DeployedWalls.size(bodyFwd.x, bodyFwd.z);
-        Model m = new ModelBuilder().createBox(s[0], s[1], s[2],
-                pbr(0.55f, 0.6f, 0.68f, 1f),
-                VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal);
-        roomModels.add(m);
-        sm.addScene(new Scene(new ModelInstance(m, c.x, s[1] / 2f, c.z)));
-        lastInfo = "PAREDE IMPLANTADA";
+        lastInfo = "MURALHA IMPLANTADA";
         return true;
+    }
+
+    /** A muralha mais próxima ao alcance da janela, ou null. */
+    private MedievalWall muralhaPerto() {
+        for (MedievalWall w : muralhas) {
+            if (w.inInteractRange(playerPos.x, playerPos.z)) return w;
+        }
+        return null;
     }
 
     /** Granada: carrega enquanto o botão está pressionado e arremessa ao soltar. */
@@ -939,7 +946,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 + " mao_esq_erro_m=" + String.format(Locale.ROOT, "%.4f", player.holdReport().leftErrM)
                 + " | vida=" + f(vitals.hp()) + " curando=" + vitals.isHealing()
                 + " kits=" + inv.medkits() + " granadas=" + inv.grenades() + " paredes=" + inv.walls()
-                + " paredes_na_sala=" + walls.count() + " caixas=" + loot.size()
+                + " muralhas=" + muralhas.size() + " caixas=" + loot.size()
                 + " pente=" + weapon.magazine() + " reserva=" + weapon.reserve()
                 + " recuo_pitch=" + f(recoil.pitchDeg()) + " recuo_yaw=" + f(recoil.yawDeg()) + " recuo_recuo_m=" + f(recoil.backM())
                 + " tiros=" + recoil.shots() + " postura_ombro=" + f(aimBlendS) + " efeitos_vivos=" + fx.liveCount()
@@ -997,10 +1004,12 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 : weapon.magazine() == weapon.spec().magazine || weapon.reserve() == 0 ? MobileHud.Look.DISABLED
                 : flashS[ButtonId.RELOAD.ordinal()] > 0f ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
         set(l, ButtonId.SWAP, MobileHud.Look.DISABLED);
-        set(l, ButtonId.WALL, inv.walls() == 0 || !walls.canPlace(DeployedWalls.spot(playerPos, bodyFwd.x, bodyFwd.z, tmp), bodyFwd.x, bodyFwd.z, playerPos)
+        set(l, ButtonId.WALL, inv.walls() == 0 || muralhas.size() >= MAX_MURALHAS
+                || !MedievalWall.forPlayer(playerPos.x, playerPos.z, bodyFwd.x, bodyFwd.z).canPlace(colliders, ARENA_HALF_M, playerPos.x, playerPos.z, RAIO_JOGADOR_M)
                 ? MobileHud.Look.DISABLED : MobileHud.Look.NORMAL);
-        set(l, ButtonId.INTERACT, !wall.inInteractRange(playerPos.x, playerPos.z) ? MobileHud.Look.DISABLED
-                : wall.windowOpen() ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
+        MedievalWall perto = muralhaPerto();
+        set(l, ButtonId.INTERACT, perto == null ? MobileHud.Look.DISABLED
+                : perto.windowOpen() ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
         set(l, ButtonId.GRENADE, inv.grenades() == 0 ? MobileHud.Look.DISABLED
                 : held(ButtonId.GRENADE) ? MobileHud.Look.BUSY : MobileHud.Look.NORMAL);
         set(l, ButtonId.MEDKIT, vitals.isHealing() ? MobileHud.Look.BUSY
@@ -1113,7 +1122,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
 
     @Override
     public void dispose() {
-        if (wallArt != null) wallArt.dispose();
+        for (MedievalWallArt a : muralhaArts) a.dispose();
+        MedievalWallArt.disposeShared();
         sm.dispose();
         player.dispose();
         botRig.dispose();

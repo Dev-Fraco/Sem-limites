@@ -10,6 +10,7 @@ import com.badlogic.gdx.graphics.g3d.Material;
 import com.badlogic.gdx.graphics.g3d.Model;
 import com.badlogic.gdx.graphics.g3d.ModelInstance;
 import com.badlogic.gdx.graphics.g3d.environment.PointLight;
+import com.badlogic.gdx.graphics.g3d.utils.MeshPartBuilder;
 import com.badlogic.gdx.graphics.g3d.utils.ModelBuilder;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Vector3;
@@ -27,85 +28,137 @@ import java.util.List;
 import java.util.Random;
 
 /**
- * Visual da muralha {@link MedievalWall}: pedra, torres, merlões, bandeiras vermelhas, lanternas com luz, brasão
- * SEM LIMITES e as duas portinholas da janela.
+ * Visual de uma muralha implantada ({@link MedievalWall}): em U, com pedra, torres nas pontas, merlões, emblema SEM
+ * LIMITES, lanternas e as duas portinholas da janela. Surge do chão com uma animação curta (como o gelo do Free Fire).
  *
- * A geometria usa as mesmas dimensões das caixas de colisão, então o que se vê é o que bloqueia. As texturas são
- * geradas em código (sem arquivos de terceiros): pedra com juntas, madeira com tábuas, tecido vermelho com borda
- * dourada e o brasão com o texto em fonte de pixels. As portinholas são cenas separadas, com a mesma rotação que o
- * núcleo calcula ({@link WindowLeaf#angleRad()}), atualizadas a cada quadro por {@link #update()}.
+ * A geometria usa os mesmos segmentos das caixas de colisão. As portinholas são cenas com a mesma rotação do núcleo
+ * ({@link WindowLeaf}), atualizadas por {@link #update(float)}. Texturas são geradas em código e compartilhadas por
+ * todas as muralhas.
  */
 public final class MedievalWallArt implements Disposable {
     private static final long ATTRS = VertexAttributes.Usage.Position | VertexAttributes.Usage.Normal
             | VertexAttributes.Usage.TextureCoordinates;
-    private static final float FLAG_X = 5.2f;
-    private static final float LANTERN_X = 4.0f;
+    /** Tempo de surgimento (s). */
+    public static final float RISE_S = 0.45f;
+
+    /** Texturas compartilhadas (criadas uma vez). */
+    private static Shared shared;
 
     private final MedievalWall wall;
     private final SceneManager sm;
-    private final List<Texture> textures = new ArrayList<>();
     private final List<Model> models = new ArrayList<>();
+    private final List<Rising> rising = new ArrayList<>();
     private final List<Scene> leafScenes = new ArrayList<>();
-    private final Texture stone, wood, cloth, emblem;
+    private final List<Light> lights = new ArrayList<>();
+    private final Matrix4 scratch = new Matrix4();
+    private float riseT;
 
-    public MedievalWallArt(MedievalWall wall, SceneManager sm, Environment env) {
+    /** Uma peça que sobe do chão: a instância e a transformação de repouso. */
+    private static final class Rising {
+        final ModelInstance inst;
+        final Matrix4 base;
+        Rising(ModelInstance inst) {
+            this.inst = inst;
+            this.base = new Matrix4(inst.transform);
+        }
+    }
+
+    private static final class Light {
+        final PointLight light;
+        Light(PointLight light) { this.light = light; }
+    }
+
+    /** Texturas: pedra, madeira, tecido e emblema. */
+    private static final class Shared {
+        final Texture stone, wood, emblem;
+        final List<Texture> all = new ArrayList<>();
+        Shared() {
+            stone = track(textureFrom(stonePixmap()));
+            wood = track(textureFrom(woodPixmap()));
+            emblem = track(textureFrom(rotate90(emblemPixmap())));   // o UV da face deita o texto: pré-gira
+            stone.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
+            wood.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
+        }
+        Texture track(Texture t) { all.add(t); return t; }
+    }
+
+    private static Shared shared() {
+        if (shared == null) shared = new Shared();
+        return shared;
+    }
+
+    /** Libera as texturas compartilhadas (ao sair da sala de treino). */
+    public static void disposeShared() {
+        if (shared == null) return;
+        for (Texture t : shared.all) t.dispose();
+        shared = null;
+    }
+
+    /**
+     * Monta o visual da muralha.
+     *
+     * @param withLights se esta muralha acende as luzes das lanternas (o sombreador tem um número pequeno de luzes
+     *                   pontuais: acenda só uma muralha por vez)
+     */
+    public MedievalWallArt(MedievalWall wall, SceneManager sm, Environment env, boolean withLights) {
         this.wall = wall;
         this.sm = sm;
-        stone = track(textureFrom(stonePixmap()));
-        wood = track(textureFrom(woodPixmap()));
-        cloth = track(textureFrom(clothPixmap()));
-        emblem = track(textureFrom(rotate90(emblemPixmap())));   // o UV da face -Z gira a imagem: pré-gira
-        stone.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
-        wood.setWrap(Texture.TextureWrap.Repeat, Texture.TextureWrap.Repeat);
-
+        Shared t = shared();
         ModelBuilder mb = new ModelBuilder();
-        Material stoneMat = pbrTexture(stone, 1f, 1f);
-        float cz = wall.centerZ(), cx = wall.centerX();
 
-        // corpo da muralha e torres
-        for (MedievalWall.Box b : wall.solids()) {
-            if (b.sy() == MedievalWall.TOWER_H_M) {
-                Model m = mb.createCylinder(b.sx(), b.sy(), b.sz(), 14, pbrTexture(stone, 1f, 2f), ATTRS);
-                track(m);
-                sm.addScene(new Scene(new ModelInstance(m, b.x(), b.y(), b.z())));
-            } else {
-                Material mat = pbrTexture(stone, Math.max(1f, b.sx() / 1.5f), Math.max(1f, b.sy() / 1.5f));
-                addBox(mb, mat, b.x(), b.y(), b.z(), b.sx(), b.sy(), b.sz());
+        // corpo: uma malha só, com UV contínuo ao longo da curva (a pedra não recomeça em cada segmento)
+        add(new ModelInstance(buildBody(mb, t.stone)));
+
+        // merlões no topo, um a cada dois segmentos de altura cheia
+        Model merlon = track(mb.createBox(0.3f, 0.4f, 0.5f, pbrTexture(t.stone, 1f, 1f), ATTRS));
+        List<MedievalWall.Seg> segs = wall.segments();
+        for (int i = 0; i < segs.size(); i += 2) {
+            MedievalWall.Seg s = segs.get(i);
+            if (s.y1() < MedievalWall.HEIGHT_M - 1e-3f) continue;
+            ModelInstance inst = new ModelInstance(merlon);
+            setBasis(inst.transform, s.dx(), s.dz(), 1f, 1f, 1f, s.cx(), MedievalWall.HEIGHT_M + 0.2f, s.cz());
+            add(inst);
+        }
+
+        // torres nas duas pontas
+        Model tower = track(mb.createCylinder(1.1f, MedievalWall.HEIGHT_M + 0.5f, 1.1f, 14,
+                pbrTexture(t.stone, 1f, 2f), ATTRS));
+        for (float sSign : new float[]{-1f, 1f}) {
+            float s = sSign * MedievalWall.WIDTH_M / 2f;
+            float x = wall.worldX(s), z = wall.worldZ(s);
+            ModelInstance inst = new ModelInstance(tower, x, (MedievalWall.HEIGHT_M + 0.5f) / 2f, z);
+            add(inst);
+        }
+
+        // emblema SEM LIMITES: acima da verga e no peitoril, na face da frente (lado do jogador)
+        float fx = wall.towardX(), fz = wall.towardZ(), ux = wall.axisX(), uz = wall.axisZ();
+        float fdx = wall.centerX() + fx * (MedievalWall.THICK_M / 2f + 0.03f);
+        float fdz = wall.centerZ() + fz * (MedievalWall.THICK_M / 2f + 0.03f);
+        Model plate = track(mb.createBox(0.9f, 0.9f, 0.06f, pbrTexture(t.emblem, 1f, 1f), ATTRS));
+        Model sillPlate = track(mb.createBox(0.9f, 0.5f, 0.06f, pbrTexture(t.emblem, 1f, 1f), ATTRS));
+        ModelInstance top = new ModelInstance(plate);
+        setBasis(top.transform, ux, uz, 1f, 1f, 1f, fdx, (MedievalWall.LINTEL_M + MedievalWall.HEIGHT_M) / 2f, fdz,
+                fx, fz);
+        add(top);
+        ModelInstance low = new ModelInstance(sillPlate);
+        setBasis(low.transform, ux, uz, 1f, 1f, 1f, fdx, MedievalWall.SILL_M / 2f, fdz, fx, fz);
+        add(low);
+
+        // lanternas: peça brilhante em cada lado da janela, com luz pontual se for a muralha que acende
+        Material lantern = pbrColor(1f, 0.82f, 0.42f, 0.3f, 0f);
+        Model lanternModel = track(mb.createBox(0.22f, 0.32f, 0.22f, lantern, ATTRS));
+        for (float sSign : new float[]{-1f, 1f}) {
+            float s = sSign * (MedievalWall.WINDOW_W_M / 2f + 0.55f);
+            float lx = wall.worldX(s) + fx * 0.22f, lz = wall.worldZ(s) + fz * 0.22f;
+            add(new ModelInstance(lanternModel, lx, 2.2f, lz));
+            if (withLights) {
+                PointLight pl = new PointLight().set(1f, 0.72f, 0.38f, lx, 2.3f, lz, 2.5f);
+                env.add(pl);
+                lights.add(new Light(pl));
             }
         }
 
-        // merlões no topo (um modelo, várias cenas)
-        Model merlon = track(mb.createBox(0.6f, 0.7f, MedievalWall.DEPTH_M + 0.05f, stoneMat, ATTRS));
-        for (float x = -MedievalWall.LENGTH_M / 2f + 0.9f; x <= MedievalWall.LENGTH_M / 2f - 0.9f; x += 1.2f) {
-            sm.addScene(new Scene(new ModelInstance(merlon, cx + x, MedievalWall.HEIGHT_M + 0.35f, cz)));
-        }
-
-        // bandeiras vermelhas com borda dourada e haste, nos dois lados da janela (frente, lado +Z)
-        float frontZ = cz - MedievalWall.DEPTH_M / 2f;                // face da frente: -Z, a que vê quem chega
-        Material goldMat = gold();
-        for (int side = -1; side <= 1; side += 2) {
-            float x = cx + side * FLAG_X;
-            addBox(mb, pbrTexture(cloth, 1f, 1f), x, 3.1f, frontZ - 0.22f, 1.1f, 2.2f, 0.06f);
-            addBox(mb, goldMat, x, 4.25f, frontZ - 0.22f, 1.3f, 0.08f, 0.1f);
-            addBox(mb, goldMat, x, 3.1f, frontZ - 0.22f, 0.08f, 2.3f, 0.08f);
-        }
-
-        // brasão SEM LIMITES: no alto da verga e no peitoril (mesma textura)
-        addBox(mb, pbrTexture(emblem, 1f, 1f), cx, 4.25f, frontZ - 0.04f, 1.6f, 1.6f, 0.08f);
-        addBox(mb, pbrTexture(emblem, 1f, 1f), cx, 0.8f, frontZ - 0.04f, 1.6f, 1.4f, 0.08f);
-
-        // lanternas: pequena peça brilhante e luz pontual (duas, o máximo que o sombreador aceita com folga)
-        Material lanternMat = pbrColor(1f, 0.82f, 0.42f, 0.3f, 0f);
-        for (int side = -1; side <= 1; side += 2) {
-            float x = cx + side * LANTERN_X;
-            float y = 2.6f;
-            float z = frontZ - 0.15f;
-            addBox(mb, lanternMat, x, y, z, 0.28f, 0.42f, 0.28f);
-            addBox(mb, gold(), x, y + 0.3f, z, 0.36f, 0.06f, 0.36f);
-            env.add(new PointLight().set(1f, 0.72f, 0.38f, x, y + 0.1f, z - 0.5f, 3.5f));
-        }
-
-        // portinholas: cada folha é uma cena com a própria transformação
+        // portinholas: cada folha é uma cena cuja transformação vem do núcleo (sync)
         for (WindowLeaf leaf : wall.leaves()) {
             Model leafModel = buildLeafModel(mb, leaf);
             Scene s = new Scene(new ModelInstance(leafModel));
@@ -113,51 +166,139 @@ public final class MedievalWallArt implements Disposable {
             leafScenes.add(s);
         }
         sync();
+        setRise(0f);
     }
 
-    /** Aplica a abertura atual de cada portinhola às cenas. Chamar a cada quadro. */
-    public void update() {
-        sync();
+    /** Malha da parede: faces da frente e de trás e topo de cada segmento, com UV contínuo ao longo do arco. */
+    private Model buildBody(ModelBuilder mb, Texture stone) {
+        mb.begin();
+        MeshPartBuilder p = mb.part("muro", GL20.GL_TRIANGLES, ATTRS, pbrTexture(stone, 1f, 1f));
+        float fx = wall.towardX(), fz = wall.towardZ();
+        float arc = 0f;
+        for (MedievalWall.Seg s : wall.segments()) {
+            float half = s.len() / 2f + 0.03f, t = s.thick() / 2f;   // 3 cm de sobreposição: fecha as emendas da curva
+            float nx = -s.dz(), nz = s.dx();                       // perpendicular ao segmento
+            if (nx * fx + nz * fz < 0f) { nx = -nx; nz = -nz; }     // nx,nz aponta para o jogador (face da frente)
+            p.setUVRange(arc / 1.5f, 0f, (arc + s.len()) / 1.5f, (s.y1() - s.y0()) / 1.5f);
+            quad(p, s, half, nx * t, nz * t, s.y0(), s.y1(), nx, nz);     // frente
+            quad(p, s, -half, -nx * t, -nz * t, s.y0(), s.y1(), -nx, -nz); // trás (sentido invertido)
+            if (s.y1() >= MedievalWall.HEIGHT_M - 1e-3f) {
+                top(p, s, half, nx * t, nz * t);                        // topo do muro
+            }
+            arc += s.len();
+        }
+        return mb.end();
     }
 
-    private void sync() {
+    /** Um retângulo vertical da face: de (-half..+half) ao longo do segmento, deslocado (ox, oz), entre y0 e y1. */
+    private static void quad(MeshPartBuilder p, MedievalWall.Seg s, float half, float ox, float oz,
+                             float y0, float y1, float nx, float nz) {
+        float dx = s.dx(), dz = s.dz();
+        float cx = s.cx() + ox, cz = s.cz() + oz;
+        Vector3 a = new Vector3(cx - dx * half, y0, cz - dz * half);
+        Vector3 b = new Vector3(cx + dx * half, y0, cz + dz * half);
+        Vector3 c = new Vector3(cx + dx * half, y1, cz + dz * half);
+        Vector3 d = new Vector3(cx - dx * half, y1, cz - dz * half);
+        p.rect(a, b, c, d, new Vector3(nx, 0f, nz));
+    }
+
+    /** Topo do segmento (y = HEIGHT), de um lado ao outro da espessura. */
+    private static void top(MeshPartBuilder p, MedievalWall.Seg s, float half, float ox, float oz) {
+        float dx = s.dx(), dz = s.dz(), y = MedievalWall.HEIGHT_M;
+        float cx = s.cx(), cz = s.cz();
+        Vector3 a = new Vector3(cx - dx * half - ox, y, cz - dz * half - oz);
+        Vector3 b = new Vector3(cx + dx * half - ox, y, cz + dz * half - oz);
+        Vector3 c = new Vector3(cx + dx * half + ox, y, cz + dz * half + oz);
+        Vector3 d = new Vector3(cx - dx * half + ox, y, cz - dz * half + oz);
+        p.rect(a, b, c, d, new Vector3(0f, 1f, 0f));
+    }
+
+    private void add(ModelInstance inst) {
+        rising.add(new Rising(inst));
+        sm.addScene(new Scene(inst));
+    }
+
+    /**
+     * Posiciona um modelo de caixa unitária: eixo X ao longo de (dx, dz), comprimento {@code len}, altura {@code h},
+     * espessura {@code thick} (eixo Z na perpendicular, ou no eixo informado por (zx, zz) quando não for a perpendicular).
+     */
+    private static void setBasis(Matrix4 m, float dx, float dz, float len, float h, float thick,
+                                 float cx, float cy, float cz) {
+        setBasis(m, dx, dz, len, h, thick, cx, cy, cz, -dz, dx);
+    }
+
+    private static void setBasis(Matrix4 m, float dx, float dz, float len, float h, float thick,
+                                 float cx, float cy, float cz, float zx, float zz) {
+        // colunas: X = dir * len, Y = up * h, Z = (zx, zz) * thick
+        float[] v = {
+                dx * len, 0f, dz * len, 0f,
+                0f, h, 0f, 0f,
+                zx * thick, 0f, zz * thick, 0f,
+                cx, cy, cz, 1f};
+        m.set(v);
+    }
+
+    /** Aplica a abertura atual de cada portinhola às cenas. Chamar a cada quadro (junto com {@link #update}). */
+    public void sync() {
         List<WindowLeaf> leaves = wall.leaves();
         for (int i = 0; i < leaves.size(); i++) {
             WindowLeaf l = leaves.get(i);
-            float deg = (float) Math.toDegrees(l.angleRad());
-            Matrix4 t = leafScenes.get(i).modelInstance.transform;
-            t.setToTranslation(l.hingeX(), l.bottomY(), l.hingeZ()).rotate(Vector3.Y, deg);
+            float c = (float) Math.cos(l.angleRad()), s = (float) Math.sin(l.angleRad());
+            // x' = c*e1 + s*e2 (comprimento da folha); z' = -s*e1 + c*e2 (espessura); a dobradiça é a origem
+            float xx = c * l.e1x() + s * l.e2x(), xz = c * l.e1z() + s * l.e2z();
+            float zx = -s * l.e1x() + c * l.e2x(), zz = -s * l.e1z() + c * l.e2z();
+            // o modelo da folha já está deslocado (centro em w/2, h/2): a origem da instância é a dobradiça na base
+            float[] v = {
+                    xx, 0f, xz, 0f,
+                    0f, 1f, 0f, 0f,
+                    zx, 0f, zz, 0f,
+                    l.hingeX(), l.bottomY(), l.hingeZ(), 1f};
+            leafScenes.get(i).modelInstance.transform.set(v);
         }
     }
 
-    /** Modelo de uma folha de madeira, com as tiras de ferro, na frame da dobradiça (base, x = 0). */
+    /** Avança o surgimento e a abertura das portinholas. */
+    public void update(float dt) {
+        if (riseT < RISE_S) {
+            riseT = Math.min(RISE_S, riseT + dt);
+            float k = riseT / RISE_S;
+            setRise(1f - (1f - k) * (1f - k));           // desacelera ao final
+        }
+        sync();
+    }
+
+    /** Escala as peças do corpo em Y (0 = no chão, 1 = altura total). As portinholas não entram aqui. */
+    private void setRise(float k) {
+        float kk = Math.max(0.02f, k);
+        scratch.idt().scl(1f, kk, 1f);
+        for (Rising r : rising) {
+            r.inst.transform.set(scratch).mul(r.base);
+        }
+    }
+
     private Model buildLeafModel(ModelBuilder mb, WindowLeaf leaf) {
-        float w = leaf.width(), h = leaf.height(), t = leaf.thickness(), d = leaf.dirX();
+        float w = leaf.width(), h = leaf.height(), t = leaf.thickness();
         mb.begin();
-        mb.part("madeira", GL20.GL_TRIANGLES, ATTRS, pbrTexture(wood, Math.max(1f, w / 0.9f), Math.max(1f, h / 1.2f)))
-                .box(d * w / 2f, h / 2f, 0f, w, h, t);
+        mb.part("madeira", GL20.GL_TRIANGLES, ATTRS, pbrTexture(shared().wood, Math.max(1f, w / 0.9f), Math.max(1f, h / 1.2f)))
+                .box(w / 2f, h / 2f, 0f, w, h, t);
         Material iron = pbrColor(0.18f, 0.18f, 0.2f, 0.7f, 0.35f);
         for (float fy : new float[]{0.28f, 0.72f}) {
             for (float side : new float[]{-1f, 1f}) {
                 mb.part("ferro", GL20.GL_TRIANGLES, ATTRS, iron)
-                        .box(d * w / 2f, h * fy, side * (t / 2f + 0.012f), w * 0.94f, 0.07f, 0.03f);
+                        .box(w / 2f, h * fy, side * (t / 2f + 0.012f), w * 0.94f, 0.07f, 0.03f);
             }
         }
-        // maçaneta
         mb.part("ferro", GL20.GL_TRIANGLES, ATTRS, iron)
-                .box(d * w * 0.8f, h * 0.5f, t / 2f + 0.05f, 0.08f, 0.08f, 0.1f);
+                .box(w * 0.8f, h * 0.5f, t / 2f + 0.05f, 0.08f, 0.08f, 0.1f);
         Model m = mb.end();
         models.add(m);
         return m;
     }
 
-    private void addBox(ModelBuilder mb, Material mat, float x, float y, float z, float sx, float sy, float sz) {
-        Model m = track(mb.createBox(sx, sy, sz, mat, ATTRS));
-        sm.addScene(new Scene(new ModelInstance(m, x, y, z)));
-    }
-
-    private Material gold() {
-        return pbrColor(0.85f, 0.62f, 0.2f, 0.35f, 0.85f);
+    /** Remove as luzes desta muralha do ambiente (ao sair da sala). */
+    public void removeLights(Environment env) {
+        for (Light l : lights) env.remove(l.light);
+        lights.clear();
     }
 
     private static Material pbrColor(float r, float g, float b, float roughness, float metallic) {
@@ -172,9 +313,13 @@ public final class MedievalWallArt implements Disposable {
         return new Material(a, PBRFloatAttribute.createRoughness(0.85f), PBRFloatAttribute.createMetallic(0f));
     }
 
-    private Texture track(Texture t) {
-        textures.add(t);
-        return t;
+    /** Como {@link #pbrTexture}, com deslocamento horizontal (a textura continua de um segmento para o próximo). */
+    private static Material pbrTextureOffset(Texture t, float scaleU, float scaleV, float offsetU) {
+        PBRTextureAttribute a = PBRTextureAttribute.createBaseColorTexture(t);
+        a.scaleU = scaleU;
+        a.scaleV = scaleV;
+        a.offsetU = offsetU;
+        return new Material(a, PBRFloatAttribute.createRoughness(0.85f), PBRFloatAttribute.createMetallic(0f));
     }
 
     private Model track(Model m) {
@@ -182,7 +327,7 @@ public final class MedievalWallArt implements Disposable {
         return m;
     }
 
-    private static Texture textureFrom(Pixmap p) {
+    static Texture textureFrom(Pixmap p) {
         Texture t = new Texture(p);
         p.dispose();
         return t;
@@ -359,9 +504,7 @@ public final class MedievalWallArt implements Disposable {
 
     @Override
     public void dispose() {
-        for (Texture t : textures) t.dispose();
         for (Model m : models) m.dispose();
-        textures.clear();
         models.clear();
     }
 }

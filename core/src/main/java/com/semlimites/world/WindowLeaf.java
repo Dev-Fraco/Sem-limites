@@ -1,43 +1,39 @@
 package com.semlimites.world;
 
-import com.badlogic.gdx.math.collision.BoundingBox;
 import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.math.collision.BoundingBox;
 
 /**
- * Uma portinhola da janela da muralha. Gira em torno de uma dobradiça (eixo vertical), de 0 (fechada, no plano da
- * parede) a 90 graus (aberta, para dentro da muralha). Cada folha tem animação e atraso próprios, então as duas
- * abrem de forma independente.
+ * Uma portinhola da janela da muralha. Gira em torno de uma dobradiça vertical, de 0 (fechada, no plano da parede)
+ * a 90 graus (aberta, para dentro). Cada folha tem animação e atraso próprios, então as duas abrem de forma independente.
  *
- * Coordenadas: a dobradiça fica em (hingeX, hingeZ) do mundo, na base da janela (bottomY). A folha se estende de
- * {@code dirX * width} a partir da dobradiça, com espessura {@code thickness}, e tem altura {@code height}.
+ * Geometria: a folha começa na dobradiça e se estende {@code width} na direção {@code e1} (fechada), com espessura
+ * {@code thickness} na direção {@code e2} (a direção para onde ela abre). Ao abrir, {@code e1} gira em direção a {@code e2}.
+ * {@code e1} e {@code e2} são unitários no plano horizontal (XZ).
  */
 public final class WindowLeaf {
     public static final float OPEN_TIME_S = 0.6f;
 
-    private final float hingeX;
-    private final float hingeZ;
-    private final float bottomY;
-    private final float width;
-    private final float height;
-    private final float thickness;
-    private final float dirX;       // +1: a folha vai para +X a partir da dobradiça; -1: para -X
-    private final float side;       // +1 ou -1: sentido de rotação (escolhido para abrir para dentro)
-    private final float delayS;     // atraso antes de começar a mover, depois de cada comando
+    private final float hingeX, hingeZ, bottomY, width, height, thickness;
+    private final float e1x, e1z, e2x, e2z;
+    private final float delayS;
 
     private boolean wantOpen;
     private float progress;         // 0 fechada .. 1 aberta
     private float delayLeft;
 
-    public WindowLeaf(float hingeX, float hingeZ, float bottomY, float width, float height, float thickness,
-                      float dirX, float side, float delayS) {
+    public WindowLeaf(float hingeX, float hingeZ, float e1x, float e1z, float e2x, float e2z,
+                      float bottomY, float width, float height, float thickness, float delayS) {
         this.hingeX = hingeX;
         this.hingeZ = hingeZ;
+        this.e1x = e1x;
+        this.e1z = e1z;
+        this.e2x = e2x;
+        this.e2z = e2z;
         this.bottomY = bottomY;
         this.width = width;
         this.height = height;
         this.thickness = thickness;
-        this.dirX = dirX;
-        this.side = side;
         this.delayS = delayS;
     }
 
@@ -50,16 +46,14 @@ public final class WindowLeaf {
 
     public boolean wantsOpen() { return wantOpen; }
 
-    /** Verdadeiro quando a folha chegou ao fim da abertura. */
     public boolean fullyOpen() { return wantOpen && progress >= 1f; }
 
-    /** Verdadeiro quando a folha chegou ao fim do fechamento. */
     public boolean fullyClosed() { return !wantOpen && progress <= 0f; }
 
     public float progress() { return progress; }
 
-    /** Ângulo atual em radianos (sinal de {@link #side}). */
-    public float angleRad() { return progress * (float) (Math.PI / 2.0) * side; }
+    /** Ângulo atual, em radianos: 0 fechada, pi/2 aberta. */
+    public float angleRad() { return progress * (float) (Math.PI / 2.0); }
 
     public void update(float dt) {
         if (delayLeft > 0f) {
@@ -74,7 +68,7 @@ public final class WindowLeaf {
 
     /**
      * Caixa que a folha ocupa agora (conservadora: a menor caixa alinhada aos eixos que contém os quatro cantos girados).
-     * Fechada, é o plano da portinhola; aberta a 90 graus, é uma faixa fina ao longo do eixo Z.
+     * Fechada é o plano da portinhola; aberta a 90 graus é uma faixa fina na direção de {@code e2}.
      */
     public void bounds(BoundingBox out) {
         float c = (float) Math.cos(angleRad());
@@ -84,10 +78,10 @@ public final class WindowLeaf {
         float[] vs = {-thickness / 2f, thickness / 2f};
         for (float u : us) {
             for (float v : vs) {
-                float lx = dirX * u;                       // ponto local, a partir da dobradiça
-                float rx = lx * c + v * s;                 // rotação em torno de Y
-                float rz = -lx * s + v * c;
-                float wx = hingeX + rx, wz = hingeZ + rz;
+                float a = u * c - v * s;            // coeficiente em e1
+                float b = u * s + v * c;            // coeficiente em e2
+                float wx = hingeX + a * e1x + b * e2x;
+                float wz = hingeZ + a * e1z + b * e2z;
                 minX = Math.min(minX, wx); maxX = Math.max(maxX, wx);
                 minZ = Math.min(minZ, wz); maxZ = Math.max(maxZ, wz);
             }
@@ -101,5 +95,8 @@ public final class WindowLeaf {
     public float width() { return width; }
     public float height() { return height; }
     public float thickness() { return thickness; }
-    public float dirX() { return dirX; }
+    public float e1x() { return e1x; }
+    public float e1z() { return e1z; }
+    public float e2x() { return e2x; }
+    public float e2z() { return e2z; }
 }
