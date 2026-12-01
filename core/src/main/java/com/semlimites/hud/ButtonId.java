@@ -25,7 +25,8 @@ public enum ButtonId {
     BACKPACK(false),
     PICK_BOX(false),
     PICK_WEAPON(false),
-    PICK_AMMO(false);
+    PICK_AMMO(false),
+    INTERACT(false);   // abre e fecha a janela da muralha (toque)
 
     private final boolean hold;
 

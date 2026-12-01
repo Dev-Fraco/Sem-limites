@@ -66,6 +66,8 @@ import com.semlimites.weapons.WeaponState;
 import com.semlimites.world.CircleMover;
 import com.semlimites.world.Colliders;
 import com.semlimites.world.DeployedWalls;
+import com.semlimites.world.MedievalWall;
+import com.semlimites.fx.MedievalWallArt;
 import net.mgsx.gltf.scene3d.scene.Scene;
 import net.mgsx.gltf.scene3d.scene.SceneManager;
 
@@ -131,6 +133,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     private final TrainingBot bot = new TrainingBot();
     private final LocomotionMachine loco = new LocomotionMachine();
     private final DeployedWalls walls;
+    private final MedievalWall wall = new MedievalWall(0f, 6f);      // entre o nascimento (z=-4) e os bots (z=20)
+    private MedievalWallArt wallArt;
     private final List<LootBox> loot = new ArrayList<>();
     private final Map<LootBox, Scene> lootScenes = new HashMap<>();
     private final List<Thrown> thrown = new ArrayList<>();
@@ -268,6 +272,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
 
         buildRoom();
         buildLoot();
+        wall.registerColliders(colliders);                // muralha com janela: mesma geometria que a visual
+        wallArt = new MedievalWallArt(wall, sm, env);
         player = new CharacterRig(assets);
         botRig = new CharacterRig(assets);
         // as duas instâncias seguram o fuzil (é o mesmo modelo, com a arma presa à mão direita)
@@ -370,6 +376,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         weapon.update(dt);
         vitals.update(dt);
         posture.update(dt);
+        wall.update(dt);
+        wallArt.update();
         for (int i = 0; i < flashS.length; i++) flashS[i] = Math.max(0f, flashS[i] - dt);
         if (input.consumeBack()) {
             game.showLobby();
@@ -484,6 +492,10 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         if (tap(ButtonId.RELOAD) && weapon.startReload()) flash(ButtonId.RELOAD);
         if (tap(ButtonId.MEDKIT) && vitals.startHeal(inv, weapon.isReloading())) flash(ButtonId.MEDKIT);
         if (tap(ButtonId.WALL) && deployWall()) flash(ButtonId.WALL);
+        if (tap(ButtonId.INTERACT) && wall.inInteractRange(playerPos.x, playerPos.z)) {
+            wall.toggleWindow();
+            flash(ButtonId.INTERACT);
+        }
         if (tap(ButtonId.PICK_BOX) && nearLoot != null && !nearLoot.isEmpty() && nearLoot.takeAll(inv, weapon) > 0) {
             flash(ButtonId.PICK_BOX);
             afterLoot();
@@ -968,6 +980,8 @@ public class CharacterTrainingScreen extends ScreenAdapter {
         set(l, ButtonId.SWAP, MobileHud.Look.DISABLED);
         set(l, ButtonId.WALL, inv.walls() == 0 || !walls.canPlace(DeployedWalls.spot(playerPos, bodyFwd.x, bodyFwd.z, tmp), bodyFwd.x, bodyFwd.z, playerPos)
                 ? MobileHud.Look.DISABLED : MobileHud.Look.NORMAL);
+        set(l, ButtonId.INTERACT, !wall.inInteractRange(playerPos.x, playerPos.z) ? MobileHud.Look.DISABLED
+                : wall.windowOpen() ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
         set(l, ButtonId.GRENADE, inv.grenades() == 0 ? MobileHud.Look.DISABLED
                 : held(ButtonId.GRENADE) ? MobileHud.Look.BUSY : MobileHud.Look.NORMAL);
         set(l, ButtonId.MEDKIT, vitals.isHealing() ? MobileHud.Look.BUSY
@@ -1080,6 +1094,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
 
     @Override
     public void dispose() {
+        if (wallArt != null) wallArt.dispose();
         sm.dispose();
         player.dispose();
         botRig.dispose();

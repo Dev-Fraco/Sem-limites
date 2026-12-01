@@ -25,7 +25,7 @@ public final class MobileHud implements Disposable {
             "01_joystick.png", "02_correr.png", "03_pular.png", "04_agachar.png", "05_deitar.png",
             "06_atirar.png", "07_mirar.png", "08_recarregar.png", "09_troca_rapida.png", "10_parede_protecao.png",
             "11_granada.png", "12_kit_medico.png", "13_mochila.png", "14_pegar_item_1_caixa.png",
-            "15_pegar_item_2_arma.png", "16_pegar_item_3_municao.png"};
+            "15_pegar_item_2_arma.png", "16_pegar_item_3_municao.png", "17_interagir.png"};
 
     private final Texture[] textures = new Texture[FILES.length];
     private float timeS;

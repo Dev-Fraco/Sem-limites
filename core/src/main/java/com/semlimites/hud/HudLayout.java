@@ -50,7 +50,7 @@ public final class HudLayout {
     private static final ButtonId[] ORDER = {
             ButtonId.FIRE, ButtonId.AIM, ButtonId.JUMP, ButtonId.RELOAD, ButtonId.SWAP, ButtonId.RUN,
             ButtonId.CROUCH, ButtonId.PRONE, ButtonId.BACKPACK, ButtonId.WALL, ButtonId.GRENADE, ButtonId.MEDKIT,
-            ButtonId.PICK_BOX, ButtonId.PICK_WEAPON, ButtonId.PICK_AMMO};
+            ButtonId.PICK_BOX, ButtonId.PICK_WEAPON, ButtonId.PICK_AMMO, ButtonId.INTERACT};
 
     public final float width, height, unit;
     public final float joyCx, joyCy, joyR;
@@ -92,6 +92,7 @@ public final class HudLayout {
         spot(ButtonId.WALL, w - m - 156f * u, topY, 48f * u);
         spot(ButtonId.GRENADE, w - m - 264f * u, topY, 48f * u);
         spot(ButtonId.MEDKIT, w - m - 372f * u, topY, 48f * u);
+        spot(ButtonId.INTERACT, w - m - 480f * u, topY, 48f * u);
 
         // coleta: três controles independentes, em linha, na base entre o correr e a troca rápida. Se a tela é estreita
         // demais para caber ali, a linha sobe para o meio da tela (fora do trecho do analógico e do tiro).
