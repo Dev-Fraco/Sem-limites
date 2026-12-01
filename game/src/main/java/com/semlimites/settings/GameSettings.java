@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Preferences;
 import com.semlimites.camera.CameraTuning;
 import com.semlimites.input.Sensitivity;
+import com.semlimites.world.MedievalWall;
 
 /**
  * Configurações editáveis do jogo. Uma única instância, lida por todas as telas: quando um valor muda na tela de
@@ -13,10 +14,12 @@ import com.semlimites.input.Sensitivity;
  */
 public final class GameSettings {
     public static final int SENS_COUNT = Sensitivity.NAMES.length;
-    public static final String[] CAMERA_NAMES = {"Distancia da camera", "Altura do pivo", "Ombro (lado)", "Campo de visao"};
-    public static final String[] CAMERA_UNITS = {" m", " m", " m", " graus"};
-    private static final float[] CAMERA_MIN = {1.0f, 1.8f, 0.0f, 50f};
-    private static final float[] CAMERA_MAX = {4.0f, 3.4f, 0.8f, 85f};
+    public static final String[] CAMERA_NAMES = {"Distancia da camera", "Altura do pivo", "Ombro (lado)", "Campo de visao", "Distancia da muralha"};
+    public static final String[] CAMERA_UNITS = {" m", " m", " m", " graus", " m"};
+    private static final float[] CAMERA_MIN = {1.0f, 1.8f, 0.0f, 50f, 1.5f};
+    private static final float[] CAMERA_MAX = {4.0f, 3.4f, 0.8f, 85f, 8.0f};
+    /** Índice do item "Distancia da muralha" (na parte de câmera da tela). */
+    public static final int WALL_REACH = 4;
     public static final int CAMERA_COUNT = CAMERA_NAMES.length;
     /** Linhas da tela: sensibilidades primeiro, depois câmera. */
     public static final int ITEM_COUNT = SENS_COUNT + CAMERA_COUNT;
@@ -41,6 +44,9 @@ public final class GameSettings {
     }
 
     public Sensitivity sensitivity() { return sensitivity; }
+
+    /** Distância (m) em que a muralha aparece na frente do jogador. */
+    public float wallReach() { return camera[WALL_REACH]; }
 
     /** Valor real de um item de câmera (metros ou graus). */
     public float camera(int i) { return camera[i]; }
@@ -67,6 +73,7 @@ public final class GameSettings {
         camera[1] = d.targetHeight;
         camera[2] = d.shoulderOffset;
         camera[3] = d.normalFieldOfView;
+        camera[WALL_REACH] = MedievalWall.REACH_M;
     }
 
     /** Restaura todas as configurações. */

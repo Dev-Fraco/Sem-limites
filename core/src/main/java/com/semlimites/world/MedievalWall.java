@@ -66,11 +66,16 @@ public final class MedievalWall {
      * caixas). O vértice fica a {@link #REACH_M} à frente; as pontas ficam voltadas para o jogador.
      */
     public static MedievalWall forPlayer(float px, float pz, float fwdX, float fwdZ) {
+        return forPlayer(px, pz, fwdX, fwdZ, REACH_M);
+    }
+
+    /** Como {@link #forPlayer(float, float, float, float)}, com o vértice a {@code reachM} metros à frente. */
+    public static MedievalWall forPlayer(float px, float pz, float fwdX, float fwdZ, float reachM) {
         float fx = 0f, fz = 0f;
         if (Math.abs(fwdZ) >= Math.abs(fwdX)) fz = fwdZ < 0f ? -1f : 1f;
         else fx = fwdX < 0f ? -1f : 1f;
         if (fx == 0f && fz == 0f) fz = 1f;
-        float cx = px + fx * REACH_M, cz = pz + fz * REACH_M;
+        float cx = px + fx * reachM, cz = pz + fz * reachM;
         return new MedievalWall(cx, cz, -fz, fx, -fx, -fz);
     }
 

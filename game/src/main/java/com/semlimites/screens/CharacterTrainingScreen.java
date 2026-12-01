@@ -564,7 +564,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
     /** Muralha em U na frente do corpo (como o gelo do Free Fire): só com parede no inventário e lugar livre. */
     private boolean deployWall() {
         if (inv.walls() == 0 || muralhas.size() >= MAX_MURALHAS) return false;
-        MedievalWall w = MedievalWall.forPlayer(playerPos.x, playerPos.z, bodyFwd.x, bodyFwd.z);
+        MedievalWall w = MedievalWall.forPlayer(playerPos.x, playerPos.z, bodyFwd.x, bodyFwd.z, GameSettings.get().wallReach());
         if (!w.canPlace(colliders, ARENA_HALF_M, playerPos.x, playerPos.z, RAIO_JOGADOR_M)) return false;
         w.registerColliders(colliders);
         muralhas.add(w);
@@ -1005,7 +1005,7 @@ public class CharacterTrainingScreen extends ScreenAdapter {
                 : flashS[ButtonId.RELOAD.ordinal()] > 0f ? MobileHud.Look.PRESSED : MobileHud.Look.NORMAL);
         set(l, ButtonId.SWAP, MobileHud.Look.DISABLED);
         set(l, ButtonId.WALL, inv.walls() == 0 || muralhas.size() >= MAX_MURALHAS
-                || !MedievalWall.forPlayer(playerPos.x, playerPos.z, bodyFwd.x, bodyFwd.z).canPlace(colliders, ARENA_HALF_M, playerPos.x, playerPos.z, RAIO_JOGADOR_M)
+                || !MedievalWall.forPlayer(playerPos.x, playerPos.z, bodyFwd.x, bodyFwd.z, GameSettings.get().wallReach()).canPlace(colliders, ARENA_HALF_M, playerPos.x, playerPos.z, RAIO_JOGADOR_M)
                 ? MobileHud.Look.DISABLED : MobileHud.Look.NORMAL);
         MedievalWall perto = muralhaPerto();
         set(l, ButtonId.INTERACT, perto == null ? MobileHud.Look.DISABLED

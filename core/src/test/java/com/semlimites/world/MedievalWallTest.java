@@ -131,6 +131,14 @@ class MedievalWallTest {
     }
 
     @Test
+    void distanciaDaMuralhaEConfiguravel() {
+        MedievalWall perto = MedievalWall.forPlayer(0f, -4f, 0f, 1f, 2f);
+        MedievalWall longe = MedievalWall.forPlayer(0f, -4f, 0f, 1f, 6f);
+        assertEquals(-2f, perto.centerZ(), 1e-5f, "vértice a 2 m na frente");
+        assertEquals(2f, longe.centerZ(), 1e-5f, "vértice a 6 m na frente");
+    }
+
+    @Test
     void naoImplantaSobreObstaculoNemSobreOJogador() {
         Colliders empty = new Colliders();
         MedievalWall w = MedievalWall.forPlayer(0f, -4f, 0f, 1f);

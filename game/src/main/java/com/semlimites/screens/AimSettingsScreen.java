@@ -24,7 +24,7 @@ import com.semlimites.settings.GameSettings;
 public class AimSettingsScreen extends ScreenAdapter {
     private static final int SENS = GameSettings.SENS_COUNT;
     private static final float[] COL_X = {60f, 660f};
-    private static final float ROW_H = 60f, TOP_Y = 540f, BAR_W = 500f;
+    private static final float ROW_H = 60f, TOP_Y = 540f, BAR_W = 470f;
 
     private final Navigator game;
     private final GameSettings settings = GameSettings.get();
@@ -158,7 +158,7 @@ public class AimSettingsScreen extends ScreenAdapter {
         font.getData().setScale(1.4f);
         font.setColor(0.94f, 0.80f, 0.12f, 1f);
         font.draw(batch, "SENSIBILIDADE", COL_X[0], 616f);
-        font.draw(batch, "CAMERA", COL_X[1], 616f);
+        font.draw(batch, "CAMERA E MURALHA", COL_X[1], 616f);
         for (int i = 0; i < GameSettings.ITEM_COUNT; i++) {
             float bx = barX(i), by = barY(i);
             font.getData().setScale(1.2f);
